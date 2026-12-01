@@ -152,8 +152,9 @@ $('more').onclick=()=>{allBadges=!allBadges;render()};
 
 
 /* ---------- saving ---------- */
-function save(){try{localStorage.setItem(LS,JSON.stringify(S));note('Saved on this device.')}
-  catch(e){note('Could not save on this device. Storage may be full or blocked.')}}
+let storeErr=false,syncSt='off',syncInfo={},codeFor=null,syncBusy=false;
+function store(){try{localStorage.setItem(LS,JSON.stringify(S));storeErr=false;return true}catch(e){storeErr=true;foot();return false}}
+function save(){if(store()&&window.D100Sync)D100Sync.changed();foot()}
 const note=t=>$('saveNote').textContent=t;
 
 /* ---------- import / export ---------- */
@@ -204,7 +205,64 @@ addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{S=norm(JSON.parse(
 const net=()=>{$('offline').hidden=navigator.onLine};addEventListener('online',net);addEventListener('offline',net);net();
 if(processMissed())save();
 for(const b of BADGES)if(b[4](stats()))S.seen[b[0]]=1;S.lvl=Math.max(S.lvl,level(stats().xp).L);
-pickOpen();render();note('Saved on this device.');
+pickOpen();render();foot();
+
+/* ---------- sync across devices ---------- */
+// Combine two versions of the log (this device = a, server = b) when both changed.
+// Per day and workout: keep the sets both sides share, then the server's extra sets, then this
+// device's extra sets, so sets logged on both devices are all kept. Union the day markers.
+function mergeSets(x,y){x=x||[];y=y||[];let i=0;const n=Math.min(x.length,y.length);
+  while(i<n&&x[i][0]===y[i][0]&&x[i][1]===y[i][1])i++;
+  return JSON.parse(JSON.stringify(y.concat(x.slice(i))))}
+function mergeDocs(a,b){a=norm(a);b=norm(b);const m=norm(JSON.parse(JSON.stringify(b)));
+  m.start=a.start<b.start?a.start:b.start;
+  for(const k of new Set([...Object.keys(a.log),...Object.keys(b.log)])){const x=a.log[k]||{},y=b.log[k]||{},out={};
+    for(const e of new Set([...Object.keys(x),...Object.keys(y)])){const s=mergeSets(x[e],y[e]);if(s.length)out[e]=s}
+    m.log[k]=out}
+  const only=(o,p)=>Object.keys(o).filter(k=>!p[k]).length;
+  m.freezes=Math.max(0,Math.min(2,b.freezes+only(a.awarded,b.awarded)-only(a.frozen,b.frozen)));
+  for(const f of['frozen','awarded','seen'])m[f]=Object.assign({},b[f],a[f]);
+  m.proc=[a.proc,b.proc].filter(Boolean).sort().pop()||null;
+  m.lvl=Math.max(a.lvl||1,b.lvl||1);
+  return m}
+function setFromServer(doc){S=norm(doc);memo={};store();
+  if(processMissed())save();
+  for(const b of BADGES)if(b[4](stats()))S.seen[b[0]]=1;S.lvl=Math.max(S.lvl,level(stats().xp).L);
+  if(view>today()||view<S.start)view=today();pickOpen();render()}
+function foot(){if(storeErr)return note('Could not save on this device. Storage may be full or blocked.');
+  note({syncing:'Saved on this device. Syncing…',synced:'Saved and synced to your account.',offline:'Saved on this device. It will sync when you’re back online.',error:'Saved on this device. Sync didn’t finish; it will try again.'}[syncSt]||'Saved on this device.')}
+function syncMsg(t,err){const el=$('syncMsg');if(el){el.textContent=t||'';el.className='msg'+(err?' err':'')}}
+function ago(d){if(!d)return '';const s=Math.round((Date.now()-d)/1000);return s<60?'just now':s<3600?`${Math.round(s/60)} min ago`:d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}
+function renderSync(){const box=$('syncBox'),st=syncSt,i=syncInfo;
+  if(st==='unconfigured'||st==='off'){box.innerHTML=`<p class="muted" style="margin:0">Sync isn’t switched on yet. Your log is saved on this device.</p>`;return}
+  if(st==='unavailable'){box.innerHTML=`<p class="muted" style="margin:0">Sync couldn’t start because the app was opened offline. It starts the next time you open Daily 100 with a connection.</p>`;return}
+  if(st==='signedout'&&!codeFor){box.innerHTML=`<p class="muted" style="margin:0 0 12px">Sign in to back up your log and see it on your phone and computer. We’ll email you a 6-digit code.</p><form class="calrow" id="syncForm"><label class="muted" for="syncEmail">Email</label><input type="email" id="syncEmail" autocomplete="email" required placeholder="you@example.com"><button class="btn" id="syncSend">Email me a code</button></form><div class="msg" id="syncMsg"></div>`;
+    $('syncForm').onsubmit=async e=>{e.preventDefault();const v=$('syncEmail').value.trim();if(!v||syncBusy)return;syncBusy=true;$('syncSend').disabled=true;syncMsg('Sending…');
+      try{await D100Sync.sendCode(v);codeFor=v;renderSync()}catch(err){syncMsg(authErr(err),true);$('syncSend').disabled=false}finally{syncBusy=false}};return}
+  if(st==='signedout'){box.innerHTML=`<p class="muted" style="margin:0 0 12px">We sent a code to <strong>${esc(codeFor)}</strong>. It can take a minute to arrive; check spam too.</p><form class="calrow" id="codeForm"><label class="muted" for="syncCode">Code</label><input type="text" id="syncCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" required placeholder="123456"><button class="btn" id="codeGo">Sign in</button></form><div class="datarow"><button class="ghost" id="codeAgain">Send a new code</button><button class="ghost" id="codeBack">Use a different email</button></div><div class="msg" id="syncMsg"></div>`;
+    $('syncCode').focus();
+    $('codeForm').onsubmit=async e=>{e.preventDefault();const v=$('syncCode').value.replace(/\D/g,'');if(!v||syncBusy)return;syncBusy=true;$('codeGo').disabled=true;syncMsg('Checking…');
+      try{await D100Sync.verify(codeFor,v);codeFor=null}catch(err){syncMsg(authErr(err),true);$('codeGo').disabled=false}finally{syncBusy=false}};
+    $('codeAgain').onclick=async()=>{if(syncBusy)return;syncBusy=true;syncMsg('Sending…');try{await D100Sync.sendCode(codeFor);syncMsg('New code sent.')}catch(err){syncMsg(authErr(err),true)}finally{syncBusy=false}};
+    $('codeBack').onclick=()=>{codeFor=null;renderSync()};return}
+  const line={syncing:'Syncing…',synced:`Synced ${ago(i.lastOk)}`,offline:'Offline. Changes will sync when you’re back online.',error:'Sync didn’t finish. It will try again.'}[st]||'';
+  box.innerHTML=`<div class="cal"><div><span class="dot${st==='synced'?' on':''}"></span><strong>Signed in</strong><div class="muted">${esc(i.email||'')}</div><div class="muted">${line}</div></div><div class="calrow"><button class="ghost" id="syncNow">Sync now</button><button class="ghost" id="syncOut">Sign out</button></div></div><div class="msg" id="syncMsg"></div>`;
+  $('syncNow').onclick=()=>D100Sync.sync();
+  $('syncOut').onclick=()=>{sheet(`<h3>Sign out?</h3><p>Your log stays on this device, and it stops syncing until you sign in again.</p><div class="col"><button class="btn" id="outYes">Sign out</button><button class="ghost" id="outNo">Cancel</button></div>`);
+    $('outNo').onclick=closeSheet;$('outYes').onclick=async()=>{closeSheet();await D100Sync.signOut()}}}
+function authErr(e){const m=((e&&e.message)||'').toLowerCase();
+  if(/expired|invalid/.test(m)&&/token|otp|code/.test(m))return 'That code didn’t work. It may have expired; tap “Send a new code”.';
+  if(/rate|too many|security purposes/.test(m))return 'Too many emails were sent in a short time. Wait a few minutes, then try again.';
+  if(/signups? not allowed|not allowed for otp/.test(m))return 'This email isn’t set up for Daily 100. Use the email you signed up with.';
+  if(/fetch|network|failed to/.test(m))return 'Couldn’t reach the server. Check your connection and try again.';
+  return 'Sign-in didn’t work: '+((e&&e.message)||'unknown error')}
+if(window.D100Sync){
+  D100Sync.init({get:()=>S,set:setFromServer,merge:mergeDocs,
+    status:(st,info)=>{const was=syncSt;syncSt=st;syncInfo=info;foot();
+      // Leave the sign-in forms alone while the person is typing in them.
+      if(!(st==='signedout'&&was==='signedout'))renderSync()}});
+  setInterval(()=>{if(syncSt==='synced')renderSync()},60000)}
+else{syncSt='unavailable';renderSync()}
 
 /* ---------- offline support ---------- */
 if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

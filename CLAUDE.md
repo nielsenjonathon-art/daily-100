@@ -62,7 +62,11 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
   - `index.html`, `styles.css` (copied from the prototype plus PWA additions), `app.js` (workout rules ported unchanged from the prototype).
   - `manifest.webmanifest`, `icons/` (PNG icons generated with PowerShell System.Drawing; iPhone needs `apple-touch-icon.png`), `sw.js` (offline cache).
   - **Bump `VERSION` in `sw.js` whenever any app file changes**, or installed phones keep the old version.
-- Storage today: this device only (localStorage key `daily100-state`, same data shape as the prototype). `save()` in `app.js` is where cloud sync will plug in.
+- Storage: localStorage key `daily100-state` (same data shape as the prototype) is always the working copy, so the app works offline.
+- Sync (step 3): Supabase. `supabase/schema.sql` = one `app_state` row per user (`doc` jsonb, `version` bumped by a trigger, RLS own-row only, no delete). `web/sync.js` uploads ~0.8s after each `save()` using optimistic concurrency (`update … where version = known`); on a version mismatch it pulls and merges (`mergeDocs` in `app.js`: per day/workout keep the shared sets, then the server's extra sets, then this device's; union frozen/awarded/seen; freezes adjusted by the difference). Sync state lives in localStorage `daily100-sync`, the session in `daily100-auth`.
+- Sign-in for now: email 6-digit code (Supabase OTP; the email templates must contain `{{ .Token }}`). Codes, not magic links, because a link opens Safari, not the home-screen app. Passkeys come in step 4.
+- `web/config.js` holds the Supabase URL and publishable key (public by design; RLS protects data). Never put the secret/service_role key in the repo.
+- The supabase-js library loads from jsDelivr pinned at 2.45.4. The service worker serves app files network-first (3s timeout, cached copy offline) and fonts/the library cache-first; Supabase API calls are never cached.
 - "Your data" section: Import my log (paste or file, validated, confirm before replacing), Copy backup, Download backup.
 - Google Calendar section is a placeholder until step 6; the `cal` part of the data is kept as-is on import.
 - Local testing: `serve.ps1` serves `web/` at http://localhost:8080 (`.claude/launch.json` entry `daily100`).

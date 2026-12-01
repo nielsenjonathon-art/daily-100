@@ -121,3 +121,6 @@ textarea{font:14px/1.4 ui-monospace,Consolas,monospace;width:100%;min-height:140
 .sheet p{margin:6px 0}
 .datarow{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .offline{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:99px;background:var(--card);font-size:12px;font-weight:600}
+input[type=email],input[type=text]{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);flex:1 1 200px}
+#syncCode{letter-spacing:.2em;font:700 20px var(--num);flex:0 1 160px}
+input:focus-visible{outline:3px solid var(--act);outline-offset:2px}
