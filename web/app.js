@@ -3,6 +3,7 @@
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
 const EX=[{k:'p',name:'Push-ups'},{k:'s',name:'Sit-ups'}];
+const APP_VERSION=4; // keep in step with VERSION in sw.js
 const BASE=100,STEPS=[10,20,30,40,50],CAL='Google Calendar',TITLE='Daily 100: push-ups + sit-ups',LS='daily100-state';
 const FLAME='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 23c-4.3 0-7-2.9-7-6.6 0-3.3 2.2-5.6 3.8-7.4.4 1.6 1.3 2.6 2.4 3 .2-3.6 1.5-6.9 4.3-9.5.3 3.6 2.2 5.6 3.7 7.6 1 1.4 1.8 3 1.8 5.1C21 20.1 16.4 23 12 23z"/></svg>';
 const ICEP='<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/>';
@@ -265,5 +266,11 @@ if(window.D100Sync){
 else{syncSt='unavailable';renderSync()}
 
 /* ---------- offline support ---------- */
-if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+// When a newer version of the app takes over, reload once so it shows straight away
+// (only for updates: on the very first install there was no previous version).
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  const hadOld=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadOld&&!reloaded){reloaded=true;location.reload()}});
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}
+$('ver').textContent=`Version ${APP_VERSION}`;
 }
