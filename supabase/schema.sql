@@ -29,6 +29,12 @@ create trigger app_state_bump
   before update on public.app_state
   for each row execute function public.app_state_bump();
 
+-- Table access: signed-in people may read, create and update (the policies below narrow this
+-- to their own row). Visitors who aren't signed in get no access at all. Newer Supabase
+-- projects don't grant this automatically.
+revoke all on public.app_state from anon;
+grant select, insert, update on public.app_state to authenticated;
+
 -- Row Level Security: each signed-in person can only see and change their own row.
 -- Anyone without a sign-in can see nothing.
 alter table public.app_state enable row level security;
