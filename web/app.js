@@ -1,0 +1,211 @@
+/* Daily 100 — installable web app.
+   Workout rules are ported unchanged from prototype/index.html.
+   Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
+{
+const EX=[{k:'p',name:'Push-ups'},{k:'s',name:'Sit-ups'}];
+const BASE=100,STEPS=[10,20,30,40,50],CAL='Google Calendar',TITLE='Daily 100: push-ups + sit-ups',LS='daily100-state';
+const FLAME='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 23c-4.3 0-7-2.9-7-6.6 0-3.3 2.2-5.6 3.8-7.4.4 1.6 1.3 2.6 2.4 3 .2-3.6 1.5-6.9 4.3-9.5.3 3.6 2.2 5.6 3.7 7.6 1 1.4 1.8 3 1.8 5.1C21 20.1 16.4 23 12 23z"/></svg>';
+const ICEP='<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/>';
+const ICE=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${ICEP}</svg>`;
+const STAR='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg>';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const key=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
+const add=(k,n)=>{const d=parse(k);d.setDate(d.getDate()+n);return key(d)};
+const today=()=>key(new Date());
+const dow=k=>(parse(k).getDay()+6)%7;
+const lastOf=k=>{const d=parse(k);return key(new Date(d.getFullYear(),d.getMonth()+1,0))};
+const fmt=n=>n.toLocaleString('en-US');
+const dayName=(k,o)=>parse(k).toLocaleDateString('en-US',o);
+const span=(a,b)=>Math.round((parse(b)-parse(a))/864e5)+1;
+const plural=(n,w)=>`${fmt(n)} ${w}${n===1?'':'s'}`;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const fresh=()=>({v:1,start:today(),log:{},freezes:0,frozen:{},awarded:{},proc:null,seen:{},lvl:1,cal:{on:false,time:'06:30',calId:null,calName:null,series:{}}});
+function norm(o){const f=fresh();if(!o||typeof o!=='object')return f;const s=Object.assign(f,o);s.cal=Object.assign(fresh().cal,o.cal||{});s.cal.series=s.cal.series||{};return s}
+let S=norm((()=>{try{return JSON.parse(localStorage.getItem(LS))}catch(e){return null}})());
+let view=today(),lastToday=today(),sel='p',memo={},saveT=null,allBadges=false;
+
+/* ---------- workout rules ---------- */
+const sets=(k,e)=>(S.log[k]&&S.log[k][e])||[];
+const done=(k,e)=>sets(k,e).reduce((a,s)=>a+s[0],0);
+function target(k,e){const id=k+e;if(memo[id]!=null)return memo[id];let c=0;
+  if(dow(k)>0){const p=add(k,-1);if(p>=S.start)c=Math.max(0,target(p,e)-done(p,e))}
+  return memo[id]=BASE+c}
+const complete=k=>EX.every(x=>done(k,x.k)>=target(k,x.k));
+const frac=k=>Math.min(1,EX.reduce((a,x)=>a+Math.min(done(k,x.k),target(k,x.k)),0)/EX.reduce((a,x)=>a+target(k,x.k),0));
+const leftOn=k=>EX.reduce((a,x)=>a+Math.max(0,target(k,x.k)-done(k,x.k)),0);
+function streakFrom(k){let n=0;while(k>=S.start){if(complete(k))n++;else if(!S.frozen[k])break;k=add(k,-1)}return n}
+const streakNow=()=>{const t=today();return(complete(t)?1:0)+streakFrom(add(t,-1))};
+function processMissed(){const y=add(today(),-1);let k=S.proc?add(S.proc,1):S.start,ch=false;
+  while(k<=y){if(!complete(k)&&!S.frozen[k]&&S.freezes>0&&streakFrom(add(k,-1))>0){S.freezes--;S.frozen[k]=1;ch=true}k=add(k,1)}
+  if(y>=S.start&&S.proc!==y){S.proc=y;ch=true}return ch}
+function monthInfo(){const t=today(),m=t.slice(0,7),m0=m+'-01',from=S.start>m0?S.start:m0,goal=span(from,lastOf(t))*200;let reps=0;
+  for(const k in S.log)if(k.startsWith(m))reps+=done(k,'p')+done(k,'s');
+  const pace=(span(from,t)-1)*200;return{goal,reps,pace,daysLeft:span(t,lastOf(t))}}
+
+function stats(){const t=today();let p=0,s=0,xp=0,maxS=0,cur=0,full=0,buster=false,early=false,weeks=0,best=0;
+  for(const k in S.log){p+=done(k,'p');s+=done(k,'s')}
+  for(let k=S.start;k<=t;k=add(k,1)){best=Math.max(best,frac(k));
+    if(complete(k)){cur++;full++;xp+=50;const c=Math.max(target(k,'p'),target(k,'s'))-BASE;if(c>0)xp+=25;if(c>=100)buster=true;
+      const last=Math.max(...EX.map(x=>{const a=sets(k,x.k);return a.length?a[a.length-1][1]:0}));if(last<480)early=true}
+    else if(!S.frozen[k]&&k<t)cur=0;
+    maxS=Math.max(maxS,cur);
+    if(dow(k)===6&&add(k,-6)>=S.start){let ok=true;for(let i=0;i<7;i++)if(!complete(add(k,-i)))ok=false;if(ok)weeks++}}
+  xp+=p+s+weeks*100;
+  const months={};for(const k in S.log)months[k.slice(0,7)]=(months[k.slice(0,7)]||0)+done(k,'p')+done(k,'s');
+  let champ=false;for(const m in months){const from=S.start>m+'-01'?S.start:m+'-01';const n=span(from,lastOf(m+'-01'));if(n>=7&&months[m]>=n*200)champ=true}
+  const mon=add(t,-dow(t));let wk=0,wkOk=true;for(let i=0;i<7;i++){const k=add(mon,i);if(k<S.start){wkOk=false;break}if(k<=t&&complete(k))wk++;else if(k<t)wkOk=false}
+  const mi=monthInfo();
+  return{p,s,xp,maxS,full,buster,early,weeks,champ,best,streak:streakNow(),wk:wkOk?wk:0,mon:mi.reps/mi.goal}}
+function level(xp){let L=1,acc=0,need=500;while(xp>=acc+need){acc+=need;L++;need+=100}return{L,into:xp-acc,need}}
+const TITLES=[[30,'Legend'],[20,'Machine'],[15,'Iron'],[10,'Grinder'],[5,'Regular'],[1,'Rookie']];
+const title=L=>TITLES.find(t=>L>=t[0])[1];
+/* id, medal, name, how, earned(s), progress(s) 0..1 */
+const BADGES=[
+  ['first','1st','First set','Log any set',s=>s.p+s.s>0,s=>0],
+  ['day','100','Full day','Finish 100 + 100',s=>s.full>0,s=>s.best],
+  ['early','AM','Early bird','Finish a day before 8 AM',s=>s.early,s=>0],
+  ['s7','7','On fire','7-day streak',s=>s.maxS>=7,s=>s.streak/7],
+  ['week','WK','Perfect week','Every day, Mon–Sun',s=>s.weeks>0,s=>s.wk/7],
+  ['bust','2X','Backlog buster','Clear a 100+ rep backlog',s=>s.buster,s=>0],
+  ['p1k','1K','Push 1,000','1,000 total push-ups',s=>s.p>=1000,s=>s.p/1000],
+  ['s1k','1K','Sit 1,000','1,000 total sit-ups',s=>s.s>=1000,s=>s.s/1000],
+  ['s30','30','Locked in','30-day streak',s=>s.maxS>=30,s=>s.streak/30],
+  ['champ','MO','Month champ','Hit a monthly challenge',s=>s.champ,s=>s.mon],
+  ['r10k','10K','10K club','10,000 total reps',s=>s.p+s.s>=1e4,s=>(s.p+s.s)/1e4],
+  ['s100','100','Centurion','100-day streak',s=>s.maxS>=100,s=>s.streak/100]];
+
+/* ---------- actions ---------- */
+function logSet(n){const k=view,e=sel,ex=EX.find(x=>x.k===e);
+  const wasEx=done(k,e)>=target(k,e),wasDay=complete(k),wasStreak=streakNow();
+  const now=new Date();S.log[k]=S.log[k]||{};(S.log[k][e]=S.log[k][e]||[]).push([n,now.getHours()*60+now.getMinutes()]);memo={};
+  const isEx=done(k,e)>=target(k,e),isDay=complete(k);
+  if(isDay&&!wasDay){const st=streakNow();let fz='';
+    if(k===today()&&st>0&&st%7===0&&!S.awarded[k]&&S.freezes<2){S.freezes++;S.awarded[k]=1;fz='You earned a streak freeze.'}
+    celebrate(wasStreak,st,fz)}
+  else if(isEx&&!wasEx){const o=EX.find(x=>x.k!==e);toast(`<b>${ex.name} done.</b> ${o.name} left: ${fmt(Math.max(0,target(k,o.k)-done(k,o.k)))}`);
+    if(done(k,o.k)<target(k,o.k))sel=o.k}
+  after();save();render()}
+function undo(){const a=S.log[view]&&S.log[view][sel];if(!a||!a.length)return;a.pop();memo={};save();render()}
+function after(){const s=stats();
+  for(const b of BADGES)if(b[4](s)&&!S.seen[b[0]]){S.seen[b[0]]=1;toast(`<b>Badge unlocked:</b> ${b[2]}`)}
+  const L=level(s.xp).L;if(L>S.lvl){S.lvl=L;toast(`<b>Level ${L}!</b> You're a ${title(L)}.`)}}
+
+/* ---------- rendering ---------- */
+function ring(d,t){const r=52,C=2*Math.PI*r,f=Math.min(1,d/t);
+  if(d>=t)return `<svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><g class="done"><circle class="solid" cx="65" cy="65" r="58"/><path d="M50 44l10 10 20-20" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><text class="n" x="65" y="86" font-size="34" font-weight="800">${d}</text><text x="65" y="104" font-size="14" font-weight="600" opacity=".85">done</text></g></svg>`;
+  return `<svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><circle class="tr" cx="65" cy="65" r="${r}"/><circle class="pr" cx="65" cy="65" r="${r}" transform="rotate(-90 65 65)" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-f)}"/><text class="n" x="65" y="68" font-size="36" font-weight="800">${d}</text><text x="65" y="90" font-size="15" font-weight="600" opacity=".7">of ${t}</text></svg>`}
+function mini(k,t){const r=11,C=2*Math.PI*r,f=frac(k);
+  const arc=(cls)=>f>0?`<circle class="${cls}" cx="15" cy="15" r="${r}" transform="rotate(-90 15 15)" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-f)}"/>`:'';
+  if(complete(k))return `<svg class="mini" viewBox="0 0 30 30"><circle class="ok" cx="15" cy="15" r="14"/><path d="M9.5 15.5l3.8 3.8 7.2-7.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  if(S.frozen[k])return `<svg class="mini" viewBox="0 0 30 30"><g class="ice" transform="translate(4 4) scale(.92)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${ICEP}</g></svg>`;
+  if(k<t)return `<svg class="mini" viewBox="0 0 30 30"><circle class="miss" cx="15" cy="15" r="14"/>${arc('mpr')}</svg>`;
+  return `<svg class="mini" viewBox="0 0 30 30"><circle class="tr" cx="15" cy="15" r="${r}"/>${arc('pr')}</svg>`}
+function dayLabel(k,t){if(complete(k))return 'done';if(S.frozen[k])return 'missed, streak freeze used';
+  const d=done(k,'p')+done(k,'s'),g=target(k,'p')+target(k,'s');return `${d} of ${g} reps${k<t?', missed':''}`}
+
+function render(){memo={};const t=today(),s=stats(),lv=level(s.xp),left=leftOn(t);
+  $('date').textContent=dayName(t,{weekday:'long',month:'long',day:'numeric'});
+  $('left').innerHTML=left?`<span>${fmt(left)}</span> reps left today`:'Today’s done. See you tomorrow.';
+  $('chips').innerHTML=`<span class="chip" title="Current streak"><span style="color:#E08A62">${FLAME}</span>${s.streak?`<b>${s.streak}</b> day${s.streak===1?'':'s'}`:'Start your streak today'}</span><span class="chip" title="Streak freezes (you can hold 2)"><span style="color:#BFD6E0">${ICE}</span><b>${S.freezes}</b></span><span class="chip" title="Level"><span style="color:#E7C27A">${STAR}</span>Lv <b>${lv.L}</b></span>`;
+  $('banner').innerHTML=view!==t?`<div class="banner"><span>Logging for <strong>${dayName(view,{weekday:'long',month:'short',day:'numeric'})}</strong></span><button id="back">Back to today</button></div>`:'';
+  if(view!==t)$('back').onclick=()=>{view=t;render()};
+  $('cards').innerHTML=EX.map(x=>{const d=done(view,x.k),tg=target(view,x.k),c=tg-BASE;
+    return `<button class="ex" data-e="${x.k}" aria-pressed="${sel===x.k}" aria-label="${x.name}: ${d} of ${tg}"><div class="lbl">${x.name}</div>${ring(d,tg)}<div class="carry${c&&d<tg?' on':''}">${d>=tg?(d>tg?`${d-tg} extra`:'Target hit'):c?`+${c} carried over`:`${tg-d} to go`}</div></button>`}).join('');
+  document.querySelectorAll('.ex').forEach(b=>b.onclick=()=>{sel=b.dataset.e;render()});
+  $('seg').innerHTML=EX.map(x=>{const d=done(view,x.k),tg=target(view,x.k);return `<button data-e="${x.k}" aria-pressed="${sel===x.k}">${x.name}<small>${d>=tg?'Done':`${tg-d} to go`}</small></button>`}).join('');
+  document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{sel=b.dataset.e;render()});
+  const ex=EX.find(x=>x.k===sel),a=sets(view,sel);
+  $('steps').innerHTML=STEPS.map(n=>`<button data-n="${n}" aria-label="Add ${n} ${ex.name.toLowerCase()}">+${n}</button>`).join('');
+  document.querySelectorAll('#steps button').forEach(b=>b.onclick=()=>logSet(+b.dataset.n));
+  $('setlist').textContent=a.length?`${ex.name} sets: ${a.map(x=>x[0]).join(', ')}`:`No ${ex.name.toLowerCase()} logged yet`;
+  $('undo').disabled=!a.length;
+  const mon=add(t,-dow(t));
+  $('week').innerHTML=[0,1,2,3,4,5,6].map(i=>{const k=add(mon,i),ok=k>=S.start&&k<=t,dl=dayName(k,{weekday:'short'}),dn=parse(k).getDate();
+    if(ok)return `<button class="day${k===view?' sel':''}" data-k="${k}" aria-label="${dayName(k,{weekday:'long'})}: ${dayLabel(k,t)}"><span class="dl">${dl}</span>${mini(k,t)}<span class="dn">${dn}</span></button>`;
+    return `<button class="day" disabled aria-label="${dayName(k,{weekday:'long'})}"><span class="dl">${dl}</span><svg class="mini" viewBox="0 0 30 30"><circle class="tr" cx="15" cy="15" r="11"/></svg><span class="dn">${dn}</span></button>`}).join('');
+  document.querySelectorAll('.day[data-k]').forEach(b=>b.onclick=()=>{view=b.dataset.k;memo={};pickOpen();render()});
+  $('lvl').innerHTML=`<h2>Level ${lv.L}: ${title(lv.L)}</h2><div class="big">${fmt(s.xp)} <small>XP</small></div><div class="bar"><i style="width:${lv.into/lv.need*100}%"></i></div><div class="muted">${fmt(lv.need-lv.into)} XP to level ${lv.L+1}. Every rep earns XP, plus bonuses.</div><details><summary>How XP works</summary>1 XP per rep. +50 for a full day. +25 when that day cleared a carry-over. +100 for a perfect week (every day, Monday to Sunday).</details>`;
+  const mi=monthInfo(),diff=mi.reps-mi.pace,pp=Math.min(100,mi.pace/mi.goal*100);
+  $('month').innerHTML=`<h2>${dayName(t,{month:'long'})} challenge</h2><div class="big">${fmt(mi.reps)} <small>/ ${fmt(mi.goal)} reps</small></div><div class="bar" title="The line marks where you should be by the start of today"><i style="width:${Math.min(100,mi.reps/mi.goal*100)}%"></i>${mi.pace>0?`<span class="pace" style="left:${pp}%"></span>`:''}</div><div class="muted">${mi.reps>=mi.goal?'Challenge complete. Month champ!':mi.pace===0?`${fmt(mi.goal-mi.reps)} reps to go. The line on the bar will show your pace.`:diff>0?`${plural(diff,'rep')} ahead of pace.`:diff<0?`${plural(-diff,'rep')} behind pace. The line shows where you should be.`:'Right on pace.'} ${plural(mi.daysLeft,'day')} left.</div>`;
+  const earned=BADGES.filter(b=>b[4](s)),locked=BADGES.filter(b=>!b[4](s));
+  const next=[...locked].sort((x,y)=>y[5](s)-x[5](s)).slice(0,2);
+  const show=allBadges?BADGES:[...earned,...next];
+  $('badges').innerHTML=show.map(b=>{const on=b[4](s),pg=Math.min(1,b[5](s));return `<div class="bd${on?'':' lock'}"><div class="md">${b[1]}</div><b>${b[2]}</b><small>${b[3]}</small>${!on&&pg>0?`<div class="pg"><i style="width:${pg*100}%"></i></div>`:''}</div>`}).join('');
+  $('more').textContent=allBadges?'Show fewer badges':`See all ${BADGES.length} badges (${earned.length} earned)`;
+  }
+
+function toast(html){const d=document.createElement('div');d.className='toast';d.innerHTML=html;$('toasts').append(d);setTimeout(()=>d.remove(),3800)}
+function sheet(html,full){$('modal').classList.toggle('full',!!full);$('sheet').innerHTML=html;$('modal').classList.add('on');const b=$('sheet').querySelector('button');if(b)b.focus()}
+const closeSheet=()=>$('modal').classList.remove('on','full');
+function celebrate(from,to,fz){
+  sheet(`<div class="win"><div class="flame">${FLAME}</div><div class="count" id="cnt">${calm?to:from}</div><div class="cl">day streak</div><h3>Day complete</h3><p>+50 XP${fz?`. ${fz}`:''}</p><div class="col"><button class="btn" id="ok">Keep it going</button></div></div>`,true);
+  $('ok').onclick=closeSheet;
+  if(!calm&&to!==from){const el=$('cnt'),t0=performance.now(),dur=900;
+    const step=n=>{const p=Math.min(1,(n-t0-350)/dur);if(p>=0)el.textContent=Math.round(from+(to-from)*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}}
+$('modal').onclick=e=>{if(e.target.id==='modal')closeSheet()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+$('more').onclick=()=>{allBadges=!allBadges;render()};
+
+
+/* ---------- saving ---------- */
+function save(){try{localStorage.setItem(LS,JSON.stringify(S));note('Saved on this device.')}
+  catch(e){note('Could not save on this device. Storage may be full or blocked.')}}
+const note=t=>$('saveNote').textContent=t;
+
+/* ---------- import / export ---------- */
+function dataMsg(t,err){const el=$('dataMsg');el.textContent=t||'';el.className='msg'+(err?' err':'')}
+const backup=()=>JSON.stringify(S);
+const isDay=k=>/^\d{4}-\d{2}-\d{2}$/.test(k);
+function validate(o){
+  if(!o||typeof o!=='object'||Array.isArray(o))return 'That isn’t a Daily 100 log.';
+  if(o.state&&o.state.log)o=o.state; // tolerate a wrapped export
+  if(!o.log||typeof o.log!=='object')return 'That isn’t a Daily 100 log (no workout history found).';
+  if(!isDay(o.start||''))return 'That log is missing its start date.';
+  for(const k in o.log){if(!isDay(k))return `Unexpected entry “${k}” in the log.`;
+    for(const e of['p','s']){const a=o.log[k][e];if(a==null)continue;
+      if(!Array.isArray(a)||a.some(x=>!Array.isArray(x)||typeof x[0]!=='number'||typeof x[1]!=='number'))return `The sets for ${k} look damaged.`}}
+  return o}
+function summary(o){const days=Object.keys(o.log).filter(k=>EX.some(x=>(o.log[k][x.k]||[]).length)).sort();
+  let reps=0;for(const k of days)for(const x of EX)reps+=(o.log[k][x.k]||[]).reduce((a,s)=>a+s[0],0);
+  return{days:days.length,reps,first:days[0],last:days[days.length-1]}}
+function applyImport(o){S=norm(JSON.parse(JSON.stringify(o)));memo={};
+  if(processMissed()){}
+  S.seen={};for(const b of BADGES)if(b[4](stats()))S.seen[b[0]]=1;S.lvl=level(stats().xp).L;
+  view=today();save();pickOpen();render()}
+function importSheet(){
+  sheet(`<h3>Import my log</h3><p class="muted">In the Claude version, tap <strong>Export my data</strong>, then paste here.</p><textarea id="impTxt" placeholder='{"v":1,"start":"…","log":{…}}' aria-label="Paste your exported log"></textarea><div class="col"><button class="btn" id="impGo">Check and import</button><button class="ghost" id="impFile">Choose a file instead</button><button class="ghost" id="impNo">Cancel</button></div><div class="msg err" id="impErr"></div>`);
+  $('impTxt').focus();
+  $('impNo').onclick=closeSheet;
+  const pick=document.createElement('input');pick.type='file';pick.accept='.json,application/json,text/plain';
+  pick.onchange=async()=>{const f=pick.files[0];if(f)$('impTxt').value=await f.text()};
+  $('impFile').onclick=()=>pick.click();
+  $('impGo').onclick=()=>{let o;try{o=JSON.parse($('impTxt').value.trim())}catch(e){$('impErr').textContent='That text isn’t valid JSON. Make sure you pasted all of it.';return}
+    o=validate(o);if(typeof o==='string'){$('impErr').textContent=o;return}
+    const n=summary(o),cur=summary(S);
+    sheet(`<h3>Replace your log?</h3><p>The backup has <strong>${plural(n.days,'day')}</strong> and <strong>${plural(n.reps,'rep')}</strong>${n.days?`, ${dayName(n.first,{month:'short',day:'numeric'})} to ${dayName(n.last,{month:'short',day:'numeric',year:'numeric'})}`:''}. Start date: ${dayName(o.start,{month:'short',day:'numeric',year:'numeric'})}.</p>${cur.days?`<p class="muted">This replaces what’s on this device now (${plural(cur.days,'day')}, ${plural(cur.reps,'rep')}).</p>`:''}<div class="col"><button class="btn" id="impYes">Import</button><button class="ghost" id="impNo2">Cancel</button></div>`);
+    $('impNo2').onclick=closeSheet;
+    $('impYes').onclick=()=>{applyImport(o);closeSheet();dataMsg(`Imported ${plural(n.days,'day')} of history.`);toast('<b>Log imported.</b> Welcome back.')}}}
+$('imp').onclick=importSheet;
+$('exp').onclick=async()=>{try{await navigator.clipboard.writeText(backup());dataMsg('Backup copied. Paste it somewhere safe, like a note.')}
+  catch(e){sheet(`<h3>Your backup</h3><p class="muted">Copy all of this text.</p><textarea readonly id="expTxt">${esc(backup())}</textarea><div class="col"><button class="ghost" id="expOk">Done</button></div>`);$('expOk').onclick=closeSheet;$('expTxt').select()}};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backup()],{type:'application/json'}));a.download=`daily100-backup-${today()}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);dataMsg('Backup downloaded.')};
+
+/* ---------- start ---------- */
+const pickOpen=()=>{const x=EX.find(x=>done(view,x.k)<target(view,x.k));if(x)sel=x.k};
+$('undo').onclick=undo;
+function tick(){const t=today();if(t!==lastToday){if(view===lastToday)view=t;lastToday=t;if(processMissed())save();pickOpen();render()}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});setInterval(tick,60000);
+// Another tab or window changed the log: pick it up.
+addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{S=norm(JSON.parse(e.newValue));memo={};render()}catch(err){}}});
+const net=()=>{$('offline').hidden=navigator.onLine};addEventListener('online',net);addEventListener('offline',net);net();
+if(processMissed())save();
+for(const b of BADGES)if(b[4](stats()))S.seen[b[0]]=1;S.lvl=Math.max(S.lvl,level(stats().xp).L);
+pickOpen();render();note('Saved on this device.');
+
+/* ---------- offline support ---------- */
+if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily 100</title>
+<meta name="description" content="100 push-ups + 100 sit-ups, every day.">
+<meta name="theme-color" content="#4A4947">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Daily 100">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><div class="wrap hrow">
+  <div><h1>Daily 100</h1><div class="date" id="date"></div><div class="left" id="left"></div></div>
+  <div class="chips" id="chips"></div>
+</div></header>
+<main class="wrap">
+  <div id="banner"></div>
+  <div class="cards" id="cards"></div>
+  <div class="pad">
+    <div class="seg" id="seg" role="group" aria-label="Choose workout"></div>
+    <div class="steps" id="steps"></div>
+    <div class="padfoot"><span class="setlist" id="setlist"></span><button class="ghost" id="undo">Undo last set</button></div>
+  </div>
+
+  <section>
+    <h2>This week</h2>
+    <div class="week" id="week"></div>
+  </section>
+
+  <section class="grid2">
+    <div class="box" id="lvl"></div>
+    <div class="box" id="month"></div>
+  </section>
+
+  <section>
+    <h2>Badges</h2>
+    <div class="badges" id="badges"></div>
+    <button class="ghost more" id="more"></button>
+  </section>
+
+  <section>
+    <h2>Google Calendar</h2>
+    <div class="box">
+      <p class="muted" style="margin:0">Daily calendar reminders are coming back once the app has its own Google sign-in. Any reminders already on your calendar keep working.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Your data</h2>
+    <div class="box">
+      <p class="muted" style="margin:0">Your log is saved on this device. Bring over your history from the Claude version, or save a backup.</p>
+      <div class="datarow">
+        <button class="btn" id="imp">Import my log</button>
+        <button class="ghost" id="exp">Copy backup</button>
+        <button class="ghost" id="dl">Download backup</button>
+      </div>
+      <div class="msg" id="dataMsg"></div>
+    </div>
+  </section>
+
+  <p class="foot"><span id="saveNote">Loading your log…</span><span class="offline" id="offline" hidden>Offline</span></p>
+</main>
+
+<div id="toasts" aria-live="polite"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+# Daily 100
+
+A personal at-home workout accountability app for one user, used on an iPhone. It started as a Claude artifact (a single HTML page hosted on claude.ai). It is now moving to a real codebase so it can grow into an installable web app.
+
+- The artifact's link and notes about the user are in `CLAUDE.local.md` (private, not pushed). This repo is public: keep personal details out of every committed file.
+- The artifact's full source is in `prototype/index.html`. Treat it as the reference for behavior and look. Do not edit it; build the new app beside it.
+
+## What the app does today
+
+### Workouts
+- 100 push-ups + 100 sit-ups every day.
+- Pick a workout with the Push-ups / Sit-ups toggle (or by tapping its card), then log sets with +10 / +20 / +30 / +40 / +50 buttons. Undo removes the last set.
+- On load, and when switching days, the app selects the first workout that isn't finished yet.
+- Tap an earlier day this week to log sets you forgot.
+- The header shows the total reps left today ("140 reps left today").
+
+### Carry-over rules
+- Only the shortfall carries over: did 60 of 100 push-ups, so 40 carries to tomorrow (100 + 40 = 140). Each exercise carries separately.
+- Carry-over builds Monday through Sunday, then resets every Monday to 100/100.
+- Days before the user's start date have no targets and don't carry.
+
+### Streaks and rewards
+- **Streak:** a day counts only when both workouts hit that day's full target, including carry-over. Today doesn't break the streak until the day ends.
+- **Streak freeze:** earn 1 each time the streak reaches a multiple of 7 (hold at most 2). On a missed day, one is used automatically if the streak before it was above 0. A frozen day keeps the streak alive but doesn't add to it. The missed reps still carry over.
+- **XP:** 1 per rep, +50 per full day, +25 if that day included carry-over, +100 per perfect week (all 7 days Mon–Sun complete). XP is derived from the log, never stored, so Undo stays correct.
+- **Levels:** level 2 at 500 XP; each level needs 100 more XP than the last. Titles: Rookie (1–4), Regular (5–9), Grinder (10–14), Iron (15–19), Machine (20–29), Legend (30+).
+- **Badges (12):** First set, Full day, Early bird (day finished before 8 AM), On fire (7-day streak), Perfect week, Backlog buster (clear a 100+ rep carry-over), Push 1,000, Sit 1,000, Locked in (30-day streak), Month champ, 10K club, Centurion (100-day streak). The page shows earned badges plus the 2 closest locked ones (with progress bars). "See all" expands the rest.
+- **Monthly challenge:** goal = 200 reps × days in the month, prorated from the start date in the first month. Month champ only counts for months with 7 or more challenge days. The bar has a pace line (where you should be by the start of today) with a line like "60 reps ahead of pace."
+- **Celebrations:** a toast when one workout is finished; a full-screen graphite "Day complete" screen with the streak number counting up when the whole day is done; toasts for new badges and level-ups. Animations respect reduced-motion.
+
+### Google Calendar
+- Connect or disconnect in the app. When disconnecting: remove reminders or keep them.
+- Reminders go on the user's **"Work-Out"** Google Calendar by default (the first calendar with "workout" in its name). A picker lets them choose another; changing it moves the reminders.
+- Each month gets one daily repeating event (RRULE FREQ=DAILY until the month's last day), 6:30 AM by default, 15 minutes long, with a popup reminder at start time. Title: "Daily 100: push-ups + sit-ups". Changing the time moves the reminders.
+- Next month's event is created the first time the app is opened on or after the last day of the month. The user chose this over a scheduled job.
+- These are calendar events, not Google Tasks.
+
+### Design
+- Palette (the user chose these; keep them): Milk #F8F7F0, Light Stone #D8D2C2, Desert Clay #B17457, Graphite #4A4947.
+- Clay is only for things you tap and progress. Earned badges and other "done" states use Graphite.
+- Fonts: Barlow Condensed for numbers and headings, Barlow for text, with system sans-serif fallbacks.
+- Light and dark themes. Phone-first layout, 44px+ tap targets.
+
+### Data shape (prototype)
+One JSON document per user:
+```
+{ v, start: "YYYY-MM-DD", log: { "YYYY-MM-DD": { p: [[reps, minuteOfDay], ...], s: [...] } },
+  freezes, frozen: {date: 1}, awarded: {date: 1}, proc: lastProcessedDate,
+  seen: {badgeId: 1}, lvl, cal: { on, time: "HH:MM", calId, calName, series: { "YYYY-MM": { id, from, time, calId } } } }
+```
+
+## What is Claude-specific in the prototype (must be replaced)
+The prototype relies on three things that only exist inside claude.ai (`window.claude.use(...)`):
+1. `db` + `user`: saves the state document to the user's Claude account at `data/users/<id>/state`. Replace with Supabase (preferred) or Firebase.
+2. `mcp`: calls Google Calendar through the user's Claude connector (`create_event`, `list_events`, `delete_event`, `list_calendars`). Replace with the app's own Google sign-in (Google Cloud project, OAuth consent screen, Calendar API).
+3. Hosting and login: claude.ai hosts the page and the Claude login protects it. The new app needs its own hosting and login.
+
+The user's existing log lives in their Claude account. Plan a one-time export: a temporary "Export my data" button in the artifact (copy JSON to the clipboard) and an import step in the new app.
+
+## Codebase (new app)
+- `web/` is the installable app: plain HTML/CSS/JS, no build step (Node and Python aren't installed on this PC). Deploy the `web/` folder as-is.
+  - `index.html`, `styles.css` (copied from the prototype plus PWA additions), `app.js` (workout rules ported unchanged from the prototype).
+  - `manifest.webmanifest`, `icons/` (PNG icons generated with PowerShell System.Drawing; iPhone needs `apple-touch-icon.png`), `sw.js` (offline cache).
+  - **Bump `VERSION` in `sw.js` whenever any app file changes**, or installed phones keep the old version.
+- Storage today: this device only (localStorage key `daily100-state`, same data shape as the prototype). `save()` in `app.js` is where cloud sync will plug in.
+- "Your data" section: Import my log (paste or file, validated, confirm before replacing), Copy backup, Download backup.
+- Google Calendar section is a placeholder until step 6; the `cal` part of the data is kept as-is on import.
+- Local testing: `serve.ps1` serves `web/` at http://localhost:8080 (`.claude/launch.json` entry `daily100`).
+
+## Progress
+- Step 1 (PWA) built and tested in the browser on 2026-11-30: logging, Undo, carry-over, celebrations, import, offline reload. Not yet hosted, so not yet on the iPhone.
+
+## Plan (agreed with the user)
+1. **Installable web app (PWA)** for iPhone: web app manifest, icons, service worker for offline use, installed via Safari's Add to Home Screen. Not a native app for now.
+2. **Hosting:** GitHub Pages, Netlify or Vercel (free tier).
+3. **Sync:** Supabase or Firebase, so the log is backed up and works on phone and computer.
+4. **Login:** passkey with Face ID as the main sign-in, with email (password or a sign-in link) as the backup.
+5. **Push notifications** for workout nudges (supported for home-screen web apps on iPhone).
+6. **Google Calendar** through the app's own Google sign-in, keeping the same behavior as above.
+7. **More exercises** beyond push-ups and sit-ups.
+8. A native app (Expo, $99/yr Apple Developer Program, TestFlight) only if widgets or Apple Health become must-haves.
+
+## Working with this user
+- Keep the app's rules exactly as written above unless the user asks to change them. When they do, update this file.
+- More notes on the user are in `CLAUDE.local.md`.
