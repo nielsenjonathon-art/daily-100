@@ -70,6 +70,7 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
 ## Progress
 - Step 1 (PWA) built and tested in the browser on 2026-11-30: logging, Undo, carry-over, celebrations, import, offline reload. 
 - Hosted on GitHub Pages since 2026-11-30: https://nielsenjonathon-art.github.io/daily-100/ (public repo `nielsenjonathon-art/daily-100`). Every push to `main` redeploys `web/` via `.github/workflows/pages.yml` (about a minute). Commits use the GitHub no-reply email set in this repo's git config.
+- 2026-11-30: the live artifact (version 7) got a "Moving to the new app" section with an **Export my data** button (copies the full state JSON; falls back to a select-all text box; waits until the account copy has loaded). `prototype/index.html` was deliberately left as the pre-export reference. Remove the button once the user has moved their history.
 
 ## Plan (agreed with the user)
 1. **Installable web app (PWA)** for iPhone: web app manifest, icons, service worker for offline use, installed via Safari's Add to Home Screen. Not a native app for now.
