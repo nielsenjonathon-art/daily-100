@@ -134,3 +134,38 @@ input[type=password]{font:inherit;font-size:16px;min-height:44px;border:1px soli
 .remtimes .chk{grid-column:1/-1;display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
 .remtimes input[type=checkbox]{width:22px;height:22px;accent-color:var(--act)}
 .remtimes input[type=time]:disabled{opacity:.45}
+/* exercises button (top left) and the exercises / setup page */
+.titlerow{display:flex;align-items:center;gap:10px}
+.exbtn{width:44px;height:44px;flex:none;border-radius:12px;border:1px solid #F8F7F044;background:#F8F7F014;color:#F8F7F0;display:grid;place-items:center;padding:0;margin-left:-4px}
+.exbtn svg{width:24px;height:24px}
+.page{position:fixed;inset:0;z-index:25;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.page[hidden]{display:none}
+body.paged{overflow:hidden}
+.pagewrap{max-width:560px;padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+.pagetop{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.pagetop h1{font-size:clamp(30px,8vw,40px)}
+.pagetop h1:focus{outline:none}
+.page h2{margin:22px 0 8px;font-size:22px}
+.page h2 small{font:500 14px Barlow,system-ui,sans-serif;margin-left:6px}
+.exlist{display:grid;gap:8px}
+.exrow{display:flex;align-items:center;gap:10px;background:var(--card2);border-radius:14px;padding:8px 8px 8px 14px;min-height:56px}
+.exrow .exn{flex:1;font-weight:600;line-height:1.2}
+.exrow .exn small{display:block;font-weight:500;font-size:13px;color:var(--soft)}
+.exrow input{width:84px;font:700 20px var(--num);text-align:center;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.exrow .unit{font-size:13px;color:var(--soft);width:56px;line-height:1.2}
+.exrow .x{width:44px;padding:0;flex:none}
+.ghost.add{margin-top:10px;width:100%;border-style:dashed;color:var(--act)}
+.picker{margin-top:10px;background:var(--card2);border:1px solid var(--act);border-radius:14px;padding:12px;display:grid;gap:10px}
+.chiprow{display:flex;flex-wrap:wrap;gap:8px}
+.chiprow .ghost{min-height:44px;background:var(--bg)}
+.chiprow small{color:var(--soft);font-weight:500}
+.custom{display:flex;gap:8px;flex-wrap:wrap}
+.custom input{flex:1 1 150px}
+.page .col{display:grid;gap:8px;margin-top:22px}
+.btn.big{min-height:54px;font-size:18px}
+.center{text-align:center}
+.linkbtn{background:none;border:0;color:var(--act);font:inherit;font-weight:600;text-decoration:underline;min-height:44px;padding:0 4px}
+/* extras on the main page: tappable, no target */
+.ex.extra{justify-content:center;gap:6px}
+.ex.extra .xnum{font:800 clamp(44px,12vw,60px)/1 var(--num);margin:10px 0 4px}
+.seg{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}

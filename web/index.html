@@ -21,7 +21,7 @@
 </head>
 <body>
 <header><div class="wrap hrow">
-  <div><h1>Daily 100</h1><div class="date" id="date"></div><div class="left" id="left"></div></div>
+  <div><div class="titlerow"><button class="exbtn" id="exBtn" aria-label="Your exercises" title="Your exercises"></button><h1>Daily 100</h1></div><div class="date" id="date"></div><div class="left" id="left"></div></div>
   <div class="chips" id="chips"></div>
 </div></header>
 <main class="wrap">
@@ -62,7 +62,7 @@
   <section>
     <h2>Your data</h2>
     <div class="box">
-      <p class="muted" style="margin:0">Your log is saved on this device. Bring over your history from the Claude version, or save a backup.</p>
+      <p class="muted" style="margin:0">Your log is saved on this device. Save a backup, or bring one back.</p>
       <div class="datarow">
         <button class="btn" id="imp">Import my log</button>
         <button class="ghost" id="exp">Copy backup</button>
@@ -75,6 +75,7 @@
   <p class="foot"><span id="saveNote">Loading your log…</span><span class="offline" id="offline" hidden>Offline</span><br><span id="ver"></span></p>
 </main>
 
+<div class="page" id="setup" role="dialog" aria-modal="true" aria-labelledby="setupH" hidden></div>
 <div id="toasts" aria-live="polite"></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
 

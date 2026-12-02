@@ -8,11 +8,12 @@ A personal at-home workout accountability app for one user, used on an iPhone. I
 ## What the app does today
 
 ### Workouts
-- 100 push-ups + 100 sit-ups every day.
+- Each person picks their own exercises (version 9, 2026-12-01): at least 2 **required** workouts, each with a daily target, plus optional **extras** that only earn XP. Exercises count reps or seconds (timed, e.g. plank). The default (and every log from before version 9) is 100 push-ups + 100 sit-ups, both required.
+- A first-run setup page ("Set up your streak") picks them and starts the streak today; it offers "Sign in instead" for people who already have an account. The button at the top left of the header opens the same page ("Your exercises") later. After setup, changes to required workouts or targets start tomorrow (on the setup day itself they apply at once); extras change right away. Removed exercises are hidden, not deleted, so their history and XP stay.
 - Pick a workout with the Push-ups / Sit-ups toggle (or by tapping its card), then log sets with +10 / +20 / +30 / +40 / +50 buttons. Undo removes the last set.
 - On load, and when switching days, the app selects the first workout that isn't finished yet.
 - Tap an earlier day this week to log sets you forgot.
-- The header shows the total reps left today ("140 reps left today").
+- The header shows what is left today across required workouts ("140 reps left today", or "200 reps + 0:30 timed left today").
 
 ### Carry-over rules
 - Only the shortfall carries over: did 60 of 100 push-ups, so 40 carries to tomorrow (100 + 40 = 140). Each exercise carries separately.
@@ -22,10 +23,10 @@ A personal at-home workout accountability app for one user, used on an iPhone. I
 ### Streaks and rewards
 - **Streak:** a day counts only when both workouts hit that day's full target, including carry-over. Today doesn't break the streak until the day ends.
 - **Streak freeze:** earn 1 each time the streak reaches a multiple of 7 (hold at most 2). On a missed day, one is used automatically if the streak before it was above 0. A frozen day keeps the streak alive but doesn't add to it. The missed reps still carry over.
-- **XP:** 1 per rep, +50 per full day, +25 if that day included carry-over, +100 per perfect week (all 7 days Mon–Sun complete). XP is derived from the log, never stored, so Undo stays correct.
+- **XP:** 1 per rep (timed: 1 per 2 seconds; extras count too), +50 per full day, +25 if that day included carry-over, +100 per perfect week (all 7 days Mon–Sun complete). XP is derived from the log, never stored, so Undo stays correct.
 - **Levels:** level 2 at 500 XP; each level needs 100 more XP than the last. Titles: Rookie (1–4), Regular (5–9), Grinder (10–14), Iron (15–19), Machine (20–29), Legend (30+).
 - **Badges (12):** First set, Full day, Early bird (day finished before 8 AM), On fire (7-day streak), Perfect week, Backlog buster (clear a 100+ rep carry-over), Push 1,000, Sit 1,000, Locked in (30-day streak), Month champ, 10K club, Centurion (100-day streak). The page shows earned badges plus the 2 closest locked ones (with progress bars). "See all" expands the rest.
-- **Monthly challenge:** goal = 200 reps × days in the month, prorated from the start date in the first month. Month champ only counts for months with 7 or more challenge days. The bar has a pace line (where you should be by the start of today) with a line like "60 reps ahead of pace."
+- **Monthly challenge:** goal = the required rep exercises' daily base targets added up over the month (200 a day for 100 + 100), prorated from the start date in the first month. Month champ only counts for months with 7 or more challenge days. The bar has a pace line (where you should be by the start of today) with a line like "60 reps ahead of pace."
 - **Celebrations:** a toast when one workout is finished; a full-screen graphite "Day complete" screen with the streak number counting up when the whole day is done; toasts for new badges and level-ups. Animations respect reduced-motion.
 
 ### Google Calendar (prototype only; dropped 2026-12-01)
@@ -83,6 +84,7 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
 
 - 2026-12-01: Step 5 (reminders) built as version 7. Rules the user chose: a workout nudge at 19:00 if today isn't complete, and a streak alert at 21:30 only if today isn't complete and the streak before today is above 0 (mentions a freeze will be used if one is held). Finished days send nothing. Times are editable in the app and stored in the log document as `notify: {nudge, last, lastOn}`. Pieces: `supabase/notifications.sql` (push_subs: one row per device with its time zone; push_sent: one row per user/day/kind so nothing sends twice), Edge Function `supabase/functions/daily100-nudge/index.ts` (pasted into the Supabase dashboard; runs every 15 min via pg_cron + pg_net with header x-cron-secret; sends up to 2 h late, never twice; Web Push encryption hand-written with WebCrypto and verified against RFC 8291 Appendix A), `sw.js` push + notificationclick handlers, Reminders section in `app.js`. Secrets (VAPID private key, cron secret) live only in Supabase and in the git-ignored `supabase/SETUP-SECRETS.local.md`. iPhone only allows notifications in the Home Screen app. Test notification confirmed on the iPhone 2026-12-01 (needed `grant … to service_role` on push_subs, push_sent and app_state, now in the SQL files).
 - 2026-12-01: Version 8: notification titles are "Workout reminder" (nudge), "Streak at risk" (streak alert) and "Test reminder" (the function in the Supabase dashboard must be re-pasted after changing `index.ts`). Google Calendar section removed from the app.
+- 2026-12-01: Version 9 (step 7): per-person exercises. Log document gains `ex: {id: {name, unit: "reps"|"sec", hide?}}`, `plan: [{from: "YYYY-MM-DD", req: [[id, target], ...]}]` (dated, so past days keep their rules; carry-over only while an exercise stays required) and `setup` (false until the setup page is done). Preset ids p, s, sq, lu, bu, pu, cr, dip, pl, ws; custom ids start with "c". `mergeDocs` unions `ex` and the dated plans. The Edge Function ports the same rules (must be re-pasted in the Supabase dashboard after `index.ts` changes). Meant to let other people (e.g. family) use the app with their own accounts.
 
 ## Plan (agreed with the user)
 1. **Installable web app (PWA)** for iPhone: web app manifest, icons, service worker for offline use, installed via Safari's Add to Home Screen. Not a native app for now.
@@ -91,7 +93,7 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
 4. **Login:** passkey with Face ID as the main sign-in, with email (password or a sign-in link) as the backup.
 5. **Push notifications** for workout nudges (supported for home-screen web apps on iPhone).
 6. ~~Google Calendar~~ dropped 2026-12-01: the user prefers the phone notifications from step 5.
-7. **More exercises** beyond push-ups and sit-ups.
+7. **More exercises**: done in version 9 (per-person setup page, required + extras, reps or timed).
 8. A native app (Expo, $99/yr Apple Developer Program, TestFlight) only if widgets or Apple Health become must-haves.
 
 ## Working with this user

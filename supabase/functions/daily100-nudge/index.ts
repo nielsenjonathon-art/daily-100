@@ -80,24 +80,34 @@ async function vapidAuth(endpoint, publicKey, privateJwk, subject) {
 /* ===== WEBPUSH END ===== */
 
 /* ---------- workout rules (same as web/app.js) ---------- */
-const EX = ['p', 's'];
+// Each person's exercises are in their log: ex {id:{name,unit}} and plan [{from, req:[[id,target]]}].
+// Logs from before that are push-ups + sit-ups at 100 each.
 const parse = (k) => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
 const key = (t) => new Date(t).toISOString().slice(0, 10);
 const add = (k, n) => key(parse(k) + n * 864e5);
 const dow = (k) => (new Date(parse(k)).getUTCDay() + 6) % 7;   // Monday = 0
+const DEF_EX = { p: { name: 'Push-ups', unit: 'reps' }, s: { name: 'Sit-ups', unit: 'reps' } };
 function rules(doc) {
   const log = doc.log || {}, start = doc.start, frozen = doc.frozen || {}, memo = {};
+  const ex = { ...DEF_EX, ...(doc.ex || {}) };
+  const ok = Array.isArray(doc.plan) && doc.plan.length && doc.plan.every((p) => p && p.from && Array.isArray(p.req) && p.req.length);
+  const plan = (ok ? [...doc.plan] : [{ from: start, req: [['p', 100], ['s', 100]] }]).sort((a, b) => (a.from < b.from ? -1 : 1));
+  const planOn = (k) => { let r = plan[0]; for (const p of plan) if (p.from <= k) r = p; return r; };
+  const baseOf = (k, e) => { const r = planOn(k).req.find((x) => x[0] === e); return r ? r[1] : null; };
+  const reqOn = (k) => planOn(k).req.map((r) => r[0]);
   const done = (k, e) => ((log[k] && log[k][e]) || []).reduce((a, s) => a + s[0], 0);
   const target = (k, e) => {
-    const id = k + e; if (memo[id] != null) return memo[id];
+    const id = k + '|' + e; if (memo[id] != null) return memo[id];
+    const b = baseOf(k, e); if (b == null) return (memo[id] = 0);
     let c = 0;
-    if (dow(k) > 0) { const p = add(k, -1); if (p >= start) c = Math.max(0, target(p, e) - done(p, e)); }
-    return (memo[id] = 100 + c);
+    if (dow(k) > 0) { const p = add(k, -1); if (p >= start && baseOf(p, e) != null) c = Math.max(0, target(p, e) - done(p, e)); }
+    return (memo[id] = b + c);
   };
   const left = (k, e) => Math.max(0, target(k, e) - done(k, e));
-  const complete = (k) => EX.every((e) => done(k, e) >= target(k, e));
+  const complete = (k) => reqOn(k).every((e) => done(k, e) >= target(k, e));
   const streakFrom = (k) => { let n = 0; while (k >= start) { if (complete(k)) n++; else if (!frozen[k]) break; k = add(k, -1); } return n; };
-  return { done, target, left, complete, streakFrom };
+  const info = (e) => ex[e] || { name: e, unit: 'reps' };
+  return { done, target, left, complete, streakFrom, reqOn, info };
 }
 function localNow(tz) {
   let parts;
@@ -110,15 +120,21 @@ const toMin = (hm) => { const [h, m] = String(hm).split(':').map(Number); return
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 
 function messageFor(kind, doc, day) {
+  if (doc.setup === false) return null;                  // hasn't picked exercises yet
   const r = rules(doc);
   if (!doc.start || day < doc.start || r.complete(day)) return null;
-  const p = r.left(day, 'p'), s = r.left(day, 's'), total = p + s;
-  const detail = [p ? plural(p, 'push-up') : '', s ? plural(s, 'sit-up') : ''].filter(Boolean).join(' and ');
-  if (kind === 'nudge') return { title: 'Workout reminder', body: `${plural(total, 'rep')} left today: ${detail}.` };
+  const items = r.reqOn(day).map((e) => ({ e, n: r.left(day, e), ...r.info(e) })).filter((x) => x.n > 0);
+  const reps = items.filter((x) => x.unit !== 'sec').reduce((a, x) => a + x.n, 0);
+  const timed = items.some((x) => x.unit === 'sec');
+  const amount = (x) => (x.unit === 'sec' ? `${Math.floor(x.n / 60)}:${String(x.n % 60).padStart(2, '0')} ${x.name.toLowerCase()}` : `${x.n.toLocaleString('en-US')} ${x.name.toLowerCase()}`);
+  const list = items.map(amount);
+  const detail = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0];
+  const lead = timed ? 'Left today' : `${plural(reps, 'rep')} left today`;
+  if (kind === 'nudge') return { title: 'Workout reminder', body: `${lead}: ${detail}.` };
   const streak = r.streakFrom(add(day, -1));
   if (streak <= 0) return null;                         // nothing at risk
   const fz = (doc.freezes || 0) > 0 ? ' Otherwise a streak freeze will be used.' : '';
-  return { title: 'Streak at risk', body: `Your ${streak.toLocaleString('en-US')}-day streak needs today. ${plural(total, 'rep')} left: ${detail}.${fz}` };
+  return { title: 'Streak at risk', body: `Your ${streak.toLocaleString('en-US')}-day streak needs today. ${timed ? 'Left' : `${plural(reps, 'rep')} left`}: ${detail}.${fz}` };
 }
 
 /* ---------- database (service role, bypasses row security) ---------- */
