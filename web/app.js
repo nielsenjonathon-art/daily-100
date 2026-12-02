@@ -2,7 +2,7 @@
    Workout rules are ported unchanged from prototype/index.html.
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
-const APP_VERSION=13; // keep in step with VERSION in sw.js
+const APP_VERSION=14; // keep in step with VERSION in sw.js
 const STEPS={reps:[10,20,30,40,50],sec:[15,30,45,60,90]},LS='daily100-state';
 // Exercises each person can pick. Fixed ids keep badges like "Push 1,000" working for everyone.
 const PRESETS=[['p','Push-ups','reps'],['s','Sit-ups','reps'],['sq','Squats','reps'],['lu','Lunges','reps'],['bu','Burpees','reps'],
