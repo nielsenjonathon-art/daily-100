@@ -38,8 +38,8 @@ A personal at-home workout accountability app for one user, used on an iPhone. I
 - These are calendar events, not Google Tasks.
 
 ### Design
-- Palette (the user chose these; keep them): Milk #F8F7F0, Light Stone #D8D2C2, Desert Clay #B17457, Graphite #4A4947.
-- Clay is only for things you tap and progress. Earned badges and other "done" states use Graphite.
+- Palette "Muted Artisan" (the user chose it 2026-12-01, replacing Milk/Stone/Clay/Graphite; keep it): Very Navy #3B495B, Shell White #F0EBE1, Bongo Drum #D3C0B2, Butcher Paper #B69786, Complex Grey #857B74, Graphic Charcoal #5C5E5F, Sky Glass #D2DCD7. Roles: Shell = page, Bongo = workout cards, Navy = text, header band, celebration screen and earned/"done" states, Charcoal = secondary text and missed days, Sky Glass = freezes and earned badges in dark mode. Derived shades: Butcher deep #8E6D5C (buttons and progress in light mode, so text on them stays readable) and Butcher light #E2C6B4 (highlights on the navy header).
+- Butcher Paper (deep in light mode) is only for things you tap and progress. Earned badges and other "done" states use Navy.
 - Fonts: Barlow Condensed for numbers and headings, Barlow for text, with system sans-serif fallbacks.
 - Light and dark themes. Phone-first layout, 44px+ tap targets.
 

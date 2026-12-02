@@ -2,7 +2,7 @@
    Workout rules are ported unchanged from prototype/index.html.
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
-const APP_VERSION=9; // keep in step with VERSION in sw.js
+const APP_VERSION=10; // keep in step with VERSION in sw.js
 const STEPS={reps:[10,20,30,40,50],sec:[15,30,45,60,90]},LS='daily100-state';
 // Exercises each person can pick. Fixed ids keep badges like "Push 1,000" working for everyone.
 const PRESETS=[['p','Push-ups','reps'],['s','Sit-ups','reps'],['sq','Squats','reps'],['lu','Lunges','reps'],['bu','Burpees','reps'],
@@ -138,11 +138,11 @@ function after(){const s=stats();
 
 /* ---------- rendering ---------- */
 function ring(d,t,u){const r=52,C=2*Math.PI*r,f=Math.min(1,d/t),v=x=>u==='sec'?mmss(x):x,fs=u==='sec'&&d>=600?30:36;
-  if(d>=t)return `<svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><g class="done"><circle class="solid" cx="65" cy="65" r="58"/><path d="M50 44l10 10 20-20" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><text class="n" x="65" y="86" font-size="${fs-2}" font-weight="800">${v(d)}</text><text x="65" y="104" font-size="14" font-weight="600" opacity=".85">done</text></g></svg>`;
+  if(d>=t)return `<svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><g class="done"><circle class="solid" cx="65" cy="65" r="58"/><path d="M50 44l10 10 20-20" fill="none" style="stroke:var(--onAct)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><text class="n" x="65" y="86" font-size="${fs-2}" font-weight="800">${v(d)}</text><text x="65" y="104" font-size="14" font-weight="600" opacity=".85">done</text></g></svg>`;
   return `<svg class="ring" viewBox="0 0 130 130" aria-hidden="true"><circle class="tr" cx="65" cy="65" r="${r}"/><circle class="pr" cx="65" cy="65" r="${r}" transform="rotate(-90 65 65)" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-f)}"/><text class="n" x="65" y="68" font-size="${fs}" font-weight="800">${v(d)}</text><text x="65" y="90" font-size="15" font-weight="600" opacity=".7">of ${v(t)}</text></svg>`}
 function mini(k,t){const r=11,C=2*Math.PI*r,f=frac(k);
   const arc=(cls)=>f>0?`<circle class="${cls}" cx="15" cy="15" r="${r}" transform="rotate(-90 15 15)" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-f)}"/>`:'';
-  if(complete(k))return `<svg class="mini" viewBox="0 0 30 30"><circle class="ok" cx="15" cy="15" r="14"/><path d="M9.5 15.5l3.8 3.8 7.2-7.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  if(complete(k))return `<svg class="mini" viewBox="0 0 30 30"><circle class="ok" cx="15" cy="15" r="14"/><path d="M9.5 15.5l3.8 3.8 7.2-7.6" fill="none" style="stroke:var(--onAct)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   if(S.frozen[k])return `<svg class="mini" viewBox="0 0 30 30"><g class="ice" transform="translate(4 4) scale(.92)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${ICEP}</g></svg>`;
   if(k<t)return `<svg class="mini" viewBox="0 0 30 30"><circle class="miss" cx="15" cy="15" r="14"/>${arc('mpr')}</svg>`;
   return `<svg class="mini" viewBox="0 0 30 30"><circle class="tr" cx="15" cy="15" r="${r}"/>${arc('pr')}</svg>`}
@@ -153,7 +153,7 @@ const leftHTML=l=>[l.reps?`<span>${fmt(l.reps)}</span> rep${l.reps===1?'':'s'}`:
 function render(){memo={};const t=today(),s=stats(),lv=level(s.xp),left=leftOn(t);
   $('date').textContent=dayName(t,{weekday:'long',month:'long',day:'numeric'});
   $('left').innerHTML=left.reps||left.sec?`${leftHTML(left)} left today`:'Today’s done. See you tomorrow.';
-  $('chips').innerHTML=`<span class="chip" title="Current streak"><span style="color:#E08A62">${FLAME}</span>${s.streak?`<b>${s.streak}</b> day${s.streak===1?'':'s'}`:'Start your streak today'}</span><span class="chip" title="Streak freezes (you can hold 2)"><span style="color:#BFD6E0">${ICE}</span><b>${S.freezes}</b></span><span class="chip" title="Level"><span style="color:#E7C27A">${STAR}</span>Lv <b>${lv.L}</b></span>`;
+  $('chips').innerHTML=`<span class="chip" title="Current streak"><span style="color:var(--butcherLight)">${FLAME}</span>${s.streak?`<b>${s.streak}</b> day${s.streak===1?'':'s'}`:'Start your streak today'}</span><span class="chip" title="Streak freezes (you can hold 2)"><span style="color:var(--sky)">${ICE}</span><b>${S.freezes}</b></span><span class="chip" title="Level"><span style="color:var(--bongo)">${STAR}</span>Lv <b>${lv.L}</b></span>`;
   $('banner').innerHTML=!S.setup?`<div class="banner"><span>Choose your exercises to start your streak.</span><button id="goSetup">Set up</button></div>`:view!==t?`<div class="banner"><span>Logging for <strong>${dayName(view,{weekday:'long',month:'short',day:'numeric'})}</strong></span><button id="back">Back to today</button></div>`:'';
   if(!S.setup)$('goSetup').onclick=()=>openSetup();
   else if(view!==t)$('back').onclick=()=>{view=t;render()};
