@@ -76,6 +76,8 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
 - Hosted on GitHub Pages since 2026-11-30: https://nielsenjonathon-art.github.io/daily-100/ (public repo `nielsenjonathon-art/daily-100`). Every push to `main` redeploys `web/` via `.github/workflows/pages.yml` (about a minute). Commits use the GitHub no-reply email set in this repo's git config.
 - 2026-11-30: the live artifact (version 7) got a "Moving to the new app" section with an **Export my data** button (copies the full state JSON; falls back to a select-all text box; waits until the account copy has loaded). `prototype/index.html` was deliberately left as the pre-export reference. Remove the button once the user has moved their history.
 
+- 2026-12-01: Step 3 (sync) working on the user's iPhone: account created, "Signed in · Synced". The first account had to be deleted in Supabase → Users because the earlier magic-link attempt left a password-less user. Open: turn off "Allow new users to sign up"; confirm the import brought the full history (it reported 1 day); check sync on the computer; then remove the artifact's Export button.
+
 ## Plan (agreed with the user)
 1. **Installable web app (PWA)** for iPhone: web app manifest, icons, service worker for offline use, installed via Safari's Add to Home Screen. Not a native app for now.
 2. **Hosting:** GitHub Pages, Netlify or Vercel (free tier).
