@@ -2,8 +2,8 @@
 
 A personal at-home workout accountability app for one user, used on an iPhone. It started as a Claude artifact (a single HTML page hosted on claude.ai). It is now moving to a real codebase so it can grow into an installable web app.
 
-- The artifact's link and notes about the user are in `CLAUDE.local.md` (private, not pushed). This repo is public: keep personal details out of every committed file.
-- The artifact's full source is in `prototype/index.html`. Treat it as the reference for behavior and look. Do not edit it; build the new app beside it.
+- Notes about the user are in `CLAUDE.local.md` (private, not pushed). This repo is public: keep personal details out of every committed file.
+- The old artifact was deleted 2026-12-01; its full source is kept in `prototype/index.html`. Treat it as the reference for behavior and look. Do not edit it; build the new app beside it.
 
 ## What the app does today
 
@@ -80,7 +80,7 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
 
 - 2026-12-01: Step 3 (sync) working on the user's iPhone: account created, "Signed in · Synced". The first account had to be deleted in Supabase → Users because the earlier magic-link attempt left a password-less user. Sign-ups turned off 2026-12-01.
 - 2026-12-01: Step 4 (Face ID passkeys) built as version 6: "Sign in with Face ID" when signed out (email + password stays as backup), "Set up / Turn off Face ID sign-in" when signed in. Uses Supabase experimental passkeys (`experimental: { passkey: true }`; `signInWithPasskey`, `registerPasskey`, `passkey.list/delete`). Supabase dashboard → Authentication → Passkeys must be on, RP ID `nielsenjonathon-art.github.io` (cannot change later without re-enrolling), origin `https://nielsenjonathon-art.github.io`. Passkeys cannot be tested on localhost against the real project (RP ID mismatch); test on the phone. Confirmed working on the user's iPhone 2026-12-01 (set up, sign out, Face ID sign-in).
-- 2026-12-01: Export button removed from the live artifact (version 8 = `prototype/index.html` with title "Fitness App"). The artifact still runs the Google Calendar reminders until step 6.
+- 2026-12-01: Export button removed from the live artifact (version 8 = `prototype/index.html` with title "Fitness App"). The artifact itself was deleted 2026-12-01 at the user's request (no calendar events were left on the Work-Out calendar).
 
 - 2026-12-01: Step 5 (reminders) built as version 7. Rules the user chose: a workout nudge at 19:00 if today isn't complete, and a streak alert at 21:30 only if today isn't complete and the streak before today is above 0 (mentions a freeze will be used if one is held). Finished days send nothing. Times are editable in the app and stored in the log document as `notify: {nudge, last, lastOn}`. Pieces: `supabase/notifications.sql` (push_subs: one row per device with its time zone; push_sent: one row per user/day/kind so nothing sends twice), Edge Function `supabase/functions/daily100-nudge/index.ts` (pasted into the Supabase dashboard; runs every 15 min via pg_cron + pg_net with header x-cron-secret; sends up to 2 h late, never twice; Web Push encryption hand-written with WebCrypto and verified against RFC 8291 Appendix A), `sw.js` push + notificationclick handlers, Reminders section in `app.js`. Secrets (VAPID private key, cron secret) live only in Supabase and in the git-ignored `supabase/SETUP-SECRETS.local.md`. iPhone only allows notifications in the Home Screen app. Test notification confirmed on the iPhone 2026-12-01 (needed `grant … to service_role` on push_subs, push_sent and app_state, now in the SQL files).
 - 2026-12-01: Version 8: notification titles are "Workout reminder" (nudge), "Streak at risk" (streak alert) and "Test reminder" (the function in the Supabase dashboard must be re-pasted after changing `index.ts`). Google Calendar section removed from the app.
