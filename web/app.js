@@ -3,7 +3,7 @@
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
 const EX=[{k:'p',name:'Push-ups'},{k:'s',name:'Sit-ups'}];
-const APP_VERSION=4; // keep in step with VERSION in sw.js
+const APP_VERSION=5; // keep in step with VERSION in sw.js
 const BASE=100,STEPS=[10,20,30,40,50],CAL='Google Calendar',TITLE='Daily 100: push-ups + sit-ups',LS='daily100-state';
 const FLAME='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 23c-4.3 0-7-2.9-7-6.6 0-3.3 2.2-5.6 3.8-7.4.4 1.6 1.3 2.6 2.4 3 .2-3.6 1.5-6.9 4.3-9.5.3 3.6 2.2 5.6 3.7 7.6 1 1.4 1.8 3 1.8 5.1C21 20.1 16.4 23 12 23z"/></svg>';
 const ICEP='<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/>';
@@ -153,7 +153,7 @@ $('more').onclick=()=>{allBadges=!allBadges;render()};
 
 
 /* ---------- saving ---------- */
-let storeErr=false,syncSt='off',syncInfo={},codeFor=null,syncBusy=false;
+let storeErr=false,syncSt='off',syncInfo={},newAcct=false,syncBusy=false;
 function store(){try{localStorage.setItem(LS,JSON.stringify(S));storeErr=false;return true}catch(e){storeErr=true;foot();return false}}
 function save(){if(store()&&window.D100Sync)D100Sync.changed();foot()}
 const note=t=>$('saveNote').textContent=t;
@@ -237,26 +237,26 @@ function ago(d){if(!d)return '';const s=Math.round((Date.now()-d)/1000);return s
 function renderSync(){const box=$('syncBox'),st=syncSt,i=syncInfo;
   if(st==='unconfigured'||st==='off'){box.innerHTML=`<p class="muted" style="margin:0">Sync isn’t switched on yet. Your log is saved on this device.</p>`;return}
   if(st==='unavailable'){box.innerHTML=`<p class="muted" style="margin:0">Sync couldn’t start because the app was opened offline. It starts the next time you open Daily 100 with a connection.</p>`;return}
-  if(st==='signedout'&&!codeFor){box.innerHTML=`<p class="muted" style="margin:0 0 12px">Sign in to back up your log and see it on your phone and computer. We’ll email you a 6-digit code.</p><form class="calrow" id="syncForm"><label class="muted" for="syncEmail">Email</label><input type="email" id="syncEmail" autocomplete="email" required placeholder="you@example.com"><button class="btn" id="syncSend">Email me a code</button></form><div class="msg" id="syncMsg"></div>`;
-    $('syncForm').onsubmit=async e=>{e.preventDefault();const v=$('syncEmail').value.trim();if(!v||syncBusy)return;syncBusy=true;$('syncSend').disabled=true;syncMsg('Sending…');
-      try{await D100Sync.sendCode(v);codeFor=v;renderSync()}catch(err){syncMsg(authErr(err),true);$('syncSend').disabled=false}finally{syncBusy=false}};return}
-  if(st==='signedout'){box.innerHTML=`<p class="muted" style="margin:0 0 12px">We sent a code to <strong>${esc(codeFor)}</strong>. It can take a minute to arrive; check spam too.</p><form class="calrow" id="codeForm"><label class="muted" for="syncCode">Code</label><input type="text" id="syncCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" required placeholder="123456"><button class="btn" id="codeGo">Sign in</button></form><div class="datarow"><button class="ghost" id="codeAgain">Send a new code</button><button class="ghost" id="codeBack">Use a different email</button></div><div class="msg" id="syncMsg"></div>`;
-    $('syncCode').focus();
-    $('codeForm').onsubmit=async e=>{e.preventDefault();const v=$('syncCode').value.replace(/\D/g,'');if(!v||syncBusy)return;syncBusy=true;$('codeGo').disabled=true;syncMsg('Checking…');
-      try{await D100Sync.verify(codeFor,v);codeFor=null}catch(err){syncMsg(authErr(err),true);$('codeGo').disabled=false}finally{syncBusy=false}};
-    $('codeAgain').onclick=async()=>{if(syncBusy)return;syncBusy=true;syncMsg('Sending…');try{await D100Sync.sendCode(codeFor);syncMsg('New code sent.')}catch(err){syncMsg(authErr(err),true)}finally{syncBusy=false}};
-    $('codeBack').onclick=()=>{codeFor=null;renderSync()};return}
+  if(st==='signedout'){const mk=newAcct;
+    box.innerHTML=`<p class="muted" style="margin:0 0 12px">${mk?'Create your account once. Your iPhone will offer to save the password, so next time Face ID fills it in.':'Sign in to back up your log and see it on your phone and computer.'}</p><form id="authForm" class="authform"><label class="muted" for="authEmail">Email</label><input type="email" id="authEmail" name="email" autocomplete="username" required placeholder="you@example.com"><label class="muted" for="authPw">Password</label><input type="password" id="authPw" name="password" autocomplete="${mk?'new-password':'current-password'}" required${mk?' minlength="8" placeholder="At least 8 characters"':''}><button class="btn" id="authGo">${mk?'Create account':'Sign in'}</button></form><div class="datarow"><button class="ghost" id="authSwap">${mk?'I already have an account':'Create an account'}</button></div><div class="msg" id="syncMsg"></div>`;
+    $('authSwap').onclick=()=>{const em=$('authEmail').value;newAcct=!newAcct;renderSync();$('authEmail').value=em};
+    $('authForm').onsubmit=async e=>{e.preventDefault();if(syncBusy)return;const em=$('authEmail').value.trim(),pw=$('authPw').value;syncBusy=true;$('authGo').disabled=true;syncMsg(mk?'Creating your account…':'Signing in…');
+      try{await (mk?D100Sync.createAccount(em,pw):D100Sync.signIn(em,pw));newAcct=false}catch(err){syncMsg(authErr(err),true);$('authGo').disabled=false}finally{syncBusy=false}};return}
   const line={syncing:'Syncing…',synced:`Synced ${ago(i.lastOk)}`,offline:'Offline. Changes will sync when you’re back online.',error:'Sync didn’t finish. It will try again.'}[st]||'';
   box.innerHTML=`<div class="cal"><div><span class="dot${st==='synced'?' on':''}"></span><strong>Signed in</strong><div class="muted">${esc(i.email||'')}</div><div class="muted">${line}</div></div><div class="calrow"><button class="ghost" id="syncNow">Sync now</button><button class="ghost" id="syncOut">Sign out</button></div></div><div class="msg" id="syncMsg"></div>`;
   $('syncNow').onclick=()=>D100Sync.sync();
   $('syncOut').onclick=()=>{sheet(`<h3>Sign out?</h3><p>Your log stays on this device, and it stops syncing until you sign in again.</p><div class="col"><button class="btn" id="outYes">Sign out</button><button class="ghost" id="outNo">Cancel</button></div>`);
     $('outNo').onclick=closeSheet;$('outYes').onclick=async()=>{closeSheet();await D100Sync.signOut()}}}
 function authErr(e){const m=((e&&e.message)||'').toLowerCase();
-  if(/expired|invalid/.test(m)&&/token|otp|code/.test(m))return 'That code didn’t work. It may have expired; tap “Send a new code”.';
-  if(/rate|too many|security purposes/.test(m))return 'Too many emails were sent in a short time. Wait a few minutes, then try again.';
-  if(/signups? not allowed|not allowed for otp/.test(m))return 'This email isn’t set up for Daily 100. Use the email you signed up with.';
+  if(e&&e.code==='confirm_on')return 'Supabase is set to require email confirmation. In Supabase, turn off “Confirm email” (Authentication → Sign In / Providers → Email), then tap “I already have an account” and sign in.';
+  if(/invalid login credentials/.test(m))return 'That email and password don’t match. Check both and try again.';
+  if(/already registered|already exists/.test(m))return 'There’s already an account with this email. Tap “I already have an account” and sign in.';
+  if(/email not confirmed/.test(m))return 'This account’s email isn’t confirmed. In Supabase, turn off “Confirm email” (Authentication → Sign In / Providers → Email), then try again.';
+  if(/password should|at least/.test(m))return 'Choose a longer password (at least 8 characters).';
+  if(/signups? not allowed|signup is disabled|signups are disabled/.test(m))return 'New accounts are switched off for this app. Sign in with your existing account.';
+  if(/rate|too many/.test(m))return 'Too many tries in a short time. Wait a few minutes, then try again.';
   if(/fetch|network|failed to/.test(m))return 'Couldn’t reach the server. Check your connection and try again.';
-  return 'Sign-in didn’t work: '+((e&&e.message)||'unknown error')}
+  return 'That didn’t work: '+((e&&e.message)||'unknown error')}
 if(window.D100Sync){
   D100Sync.init({get:()=>S,set:setFromServer,merge:mergeDocs,
     status:(st,info)=>{const was=syncSt;syncSt=st;syncInfo=info;foot();

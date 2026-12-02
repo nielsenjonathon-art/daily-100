@@ -89,14 +89,17 @@ window.D100Sync = (function () {
     lastOk = new Date(); setStatus('synced');
   }
 
-  async function sendCode(addr) {
-    const r = await sb.auth.signInWithOtp({ email: addr, options: { shouldCreateUser: true } });
-    if (r.error) throw r.error;
-  }
-  async function verify(addr, code) {
-    const r = await sb.auth.verifyOtp({ email: addr, token: code, type: 'email' });
+  async function signIn(addr, password) {
+    const r = await sb.auth.signInWithPassword({ email: addr, password });
     if (r.error) throw r.error;
     if (r.data && r.data.user) signedIn(r.data.user);
+  }
+  async function createAccount(addr, password) {
+    const r = await sb.auth.signUp({ email: addr, password });
+    if (r.error) throw r.error;
+    // With "Confirm email" switched on in Supabase, no session comes back.
+    if (!r.data || !r.data.session) { const e = new Error('confirm email is on'); e.code = 'confirm_on'; throw e; }
+    signedIn(r.data.user);
   }
   async function signOut() {
     await sync();
@@ -104,5 +107,5 @@ window.D100Sync = (function () {
     uid = null; email = null; setStatus('signedout');
   }
 
-  return { init, changed, sync, sendCode, verify, signOut, get status() { return status; } };
+  return { init, changed, sync, signIn, createAccount, signOut, get status() { return status; } };
 })();
