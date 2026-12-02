@@ -34,6 +34,7 @@ create trigger app_state_bump
 -- projects don't grant this automatically.
 revoke all on public.app_state from anon;
 grant select, insert, update on public.app_state to authenticated;
+grant select on public.app_state to service_role;   -- the reminder function reads logs to word its messages
 
 -- Row Level Security: each signed-in person can only see and change their own row.
 -- Anyone without a sign-in can see nothing.

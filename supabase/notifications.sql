@@ -16,6 +16,7 @@ create table if not exists public.push_subs (
 alter table public.push_subs enable row level security;
 revoke all on public.push_subs from anon;
 grant select, insert, update, delete on public.push_subs to authenticated;
+grant select, insert, update, delete on public.push_subs to service_role;   -- the reminder function
 
 drop policy if exists "Own devices" on public.push_subs;
 create policy "Own devices" on public.push_subs
@@ -34,3 +35,4 @@ create table if not exists public.push_sent (
 );
 alter table public.push_sent enable row level security;
 revoke all on public.push_sent from anon, authenticated;
+grant select, insert, update, delete on public.push_sent to service_role;   -- only the reminder function
