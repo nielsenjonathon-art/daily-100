@@ -7,7 +7,7 @@
 -- The summary each person shares. Written by their own app whenever they log a set.
 create table if not exists public.shared_stats (
   user_id    uuid primary key default auth.uid() references auth.users (id) on delete cascade,
-  name       text not null default '' check (char_length(name) <= 30),
+  name       text not null default '',
   streak     int  not null default 0 check (streak >= 0),
   pct        int  not null default 0 check (pct between 0 and 100),   -- today's required workouts, percent done
   safe       boolean not null default false,  -- today is finished (or frozen), so the streak is safe
@@ -40,6 +40,20 @@ create table if not exists public.nudges_sent (
   sent_at timestamptz not null default now(),
   primary key (from_id, to_id, day)
 );
+
+-- Names show up in friends' notifications ("Jonathon nudged you"), so only plain names are allowed:
+-- letters, spaces, ' and - (no dots, so no web addresses; no numbers or symbols), at most 30 characters.
+alter table public.shared_stats drop constraint if exists shared_stats_name_plain;
+alter table public.shared_stats add constraint shared_stats_name_plain
+  check (char_length(name) <= 30 and name ~ '^[[:alpha:] ''-]*$');
+
+-- Wrong invite codes tried, to stop anyone guessing codes. Only accept_invite uses it.
+create table if not exists public.invite_tries (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  at      timestamptz not null default now()
+);
+alter table public.invite_tries enable row level security;
+revoke all on public.invite_tries from anon, authenticated;
 
 alter table public.shared_stats   enable row level security;
 alter table public.friend_links   enable row level security;
@@ -88,7 +102,9 @@ begin
   end loop;
 end $$;
 
--- Use a friend's code: links both people and uses up the code. Returns the friend's id.
+-- Use a friend's code: links both people and uses up the code. Returns the friend's id, or null if the
+-- code is wrong or expired. Guessing is limited: after 10 wrong codes in an hour, it stops for that hour.
+-- (Wrong codes return null instead of raising an error, so the failed try is kept on record.)
 create or replace function public.accept_invite(invite text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare
@@ -96,10 +112,15 @@ declare
   them uuid;
 begin
   if me is null then raise exception 'not signed in'; end if;
+  delete from invite_tries where at < now() - interval '1 hour';
+  if (select count(*) from invite_tries where user_id = me) >= 10 then raise exception 'too many tries'; end if;
   select user_id into them from friend_invites
-    where code = upper(regexp_replace(invite, '[^A-Za-z0-9]', '', 'g')) and expires_at > now();
-  if them is null then raise exception 'invite not found'; end if;
+    where code = upper(regexp_replace(coalesce(invite, ''), '[^A-Za-z0-9]', '', 'g')) and expires_at > now();
+  if them is null then insert into invite_tries (user_id) values (me); return null; end if;
   if them = me then raise exception 'own invite'; end if;
+  if (select count(*) from friend_links where a = me) >= 20 or (select count(*) from friend_links where a = them) >= 20 then
+    raise exception 'too many friends';
+  end if;
   insert into friend_links (a, b) values (me, them), (them, me) on conflict do nothing;
   delete from friend_invites where user_id = them;
   return them;

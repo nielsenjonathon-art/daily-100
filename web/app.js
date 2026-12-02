@@ -2,7 +2,7 @@
    Workout rules are ported unchanged from prototype/index.html.
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
-const APP_VERSION=12; // keep in step with VERSION in sw.js
+const APP_VERSION=13; // keep in step with VERSION in sw.js
 const STEPS={reps:[10,20,30,40,50],sec:[15,30,45,60,90]},LS='daily100-state';
 // Exercises each person can pick. Fixed ids keep badges like "Push 1,000" working for everyone.
 const PRESETS=[['p','Push-ups','reps'],['s','Sit-ups','reps'],['sq','Squats','reps'],['lu','Lunges','reps'],['bu','Burpees','reps'],
@@ -531,7 +531,9 @@ function renderFriends(){const box=$('frBox');if(!box)return;
        fr.entering?`<form class="frname" id="frJoin"><label class="muted" for="frCodeIn">Friend’s code</label><div class="custom"><input type="text" id="frCodeIn" maxlength="9" placeholder="ABC 123" autocapitalize="characters" autocomplete="off" required><button class="btn">Add friend</button></div><button type="button" class="ghost" id="frJoinNo">Cancel</button></form>`:
        `<div class="datarow"><button class="btn" id="frInvite">Invite a friend</button><button class="ghost" id="frEnter">Enter a friend’s code</button></div>`}`}
     <div class="msg${fr.msgErr?' err':''}" id="frMsg">${esc(fr.msg)}</div>`;
-  if(naming)$('frNameForm').onsubmit=async e=>{e.preventDefault();const v=$('frName').value.trim().replace(/\s+/g,' ').slice(0,30);if(!v)return;
+  if(naming)$('frNameForm').onsubmit=async e=>{e.preventDefault();const v=$('frName').value.trim().replace(/\s+/g,' ');if(!v)return;
+    // Names appear in friends' notifications: plain names only (the database enforces the same rule).
+    if(v.length>30||!/^[\p{L} '-]+$/u.test(v))return frMsg('Use letters only (spaces, hyphens and apostrophes are fine), up to 30 characters.',true);
     try{await D100Sync.publishStats({name:v});fr.me=Object.assign(fr.me||{},{name:v});fr.editName=false;frMsg('');publishNow();renderFriends()}catch(err){frMsg('Couldn’t save your name: '+err.message,true)}};
   else{
     $('frRename').onclick=()=>{fr.editName=true;renderFriends();$('frName').focus()};
@@ -543,8 +545,8 @@ My friend code is ${fmtCode(fr.code)}`;
       if($('frShare'))$('frShare').onclick=()=>navigator.share({text}).catch(()=>{})}
     else if(fr.entering){$('frJoinNo').onclick=()=>{fr.entering=false;frMsg('');renderFriends()};
       $('frJoin').onsubmit=async e=>{e.preventDefault();if(fr.busy)return;fr.busy=true;frMsg('Adding…');
-        try{await D100Sync.acceptInvite($('frCodeIn').value);fr.entering=false;fr.list=await D100Sync.listFriends();frMsg('Friend added.');renderFriends();toast('<b>Friend added.</b> You can see each other’s streaks now.')}
-        catch(err){const m=err.message||'';frMsg(/not found/.test(m)?'That code didn’t work. Check it, or ask for a new one (codes last 24 hours and work once).':/own invite/.test(m)?'That’s your own code. Your friend enters it on their phone.':'Couldn’t add your friend: '+m,true)}
+        try{const id=await D100Sync.acceptInvite($('frCodeIn').value);if(!id)throw new Error('invite not found');fr.entering=false;fr.list=await D100Sync.listFriends();frMsg('Friend added.');renderFriends();toast('<b>Friend added.</b> You can see each other’s streaks now.')}
+        catch(err){const m=err.message||'';frMsg(/not found/.test(m)?'That code didn’t work. Check it, or ask for a new one (codes last 24 hours and work once).':/own invite/.test(m)?'That’s your own code. Your friend enters it on their phone.':/too many tries/.test(m)?'Too many wrong codes. Wait an hour, then try again.':/too many friends/.test(m)?'One of you already has 20 friends, the most allowed.':'Couldn’t add your friend: '+m,true)}
         finally{fr.busy=false}}}
     else{$('frEnter').onclick=()=>{fr.entering=true;frMsg('');renderFriends();$('frCodeIn').focus()};
       $('frInvite').onclick=async()=>{if(fr.busy)return;fr.busy=true;frMsg('Making a code…');

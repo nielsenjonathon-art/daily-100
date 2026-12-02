@@ -247,7 +247,8 @@ async function runNudge(req, to) {
   if (doc.start && (r.complete(day) || r.isFrozen(day))) return { skipped: 'done' };
   try { await rest('nudges_sent', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ from_id: me, to_id: to, day }) }); }
   catch (e) { return { skipped: 'already' }; }
-  const name = (mine.name || '').trim() || 'A friend';
+  // Names are limited in the database too; clean again so nothing but a plain name reaches a notification.
+  const name = String(mine.name || '').replace(/[^\p{L} '-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30) || 'A friend';
   const streak = doc.start ? r.streakFrom(add(day, -1)) : 0;
   const payload = { title: `${name} nudged you`, body: cheer(name, streak), url: APP_URL, tag: `daily100-friend-${me}` };
   const results = [];
