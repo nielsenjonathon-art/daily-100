@@ -2,7 +2,7 @@
    Workout rules are ported unchanged from prototype/index.html.
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
-const APP_VERSION=14; // keep in step with VERSION in sw.js
+const APP_VERSION=15; // keep in step with VERSION in sw.js
 const STEPS={reps:[10,20,30,40,50],sec:[15,30,45,60,90]},LS='daily100-state';
 // Exercises each person can pick. Fixed ids keep badges like "Push 1,000" working for everyone.
 const PRESETS=[['p','Push-ups','reps'],['s','Sit-ups','reps'],['sq','Squats','reps'],['lu','Lunges','reps'],['bu','Burpees','reps'],
@@ -513,7 +513,7 @@ async function loadFriends(){if(fr.loading||!D100Sync.isSignedIn())return;fr.loa
   try{if(fr.me===undefined)fr.me=(await D100Sync.myStats())||null;fr.list=await D100Sync.listFriends();fr.err=''}
   catch(e){fr.err=/relation|does not exist|schema cache|not find/i.test(e.message||'')?'Friends isn’t set up in Supabase yet (supabase/friends.sql).':'Couldn’t load friends. Check your connection.'}
   finally{fr.loading=false}renderFriends()}
-const fmtCode=c=>c.length===6?c.slice(0,3)+' '+c.slice(3):c;
+const fmtCode=c=>c.length===8?c.slice(0,4)+' '+c.slice(4):c;
 function renderFriends(){const box=$('frBox');if(!box)return;
   if(!window.D100Sync||!signedNow(syncSt)){box.innerHTML='<p class="muted" style="margin:0">Sign in under <strong>Sync</strong> to see friends’ streaks and share yours.</p>';fr.me=undefined;fr.list=null;return}
   if(fr.err){box.innerHTML=`<p class="muted" style="margin:0">${fr.err}</p><div class="datarow"><button class="ghost" id="frRetry">Try again</button></div>`;$('frRetry').onclick=()=>{fr.err='';fr.me=undefined;renderFriends()};return}
@@ -528,7 +528,7 @@ function renderFriends(){const box=$('frBox');if(!box)return;
       `<div class="frme"><span class="muted">Friends see you as <strong>${esc(name)}</strong>.</span> <button class="linkbtn" id="frRename">Change</button></div>
       <label class="chk"><input type="checkbox" id="frNudgeOk"${nudgeOk?' checked':''}> Let friends nudge me</label>
       ${fr.code?`<div class="frcode"><p class="muted" style="margin:0">Give your friend this code. It works once, for 24 hours.</p><div class="code">${fmtCode(fr.code)}</div><div class="datarow">${navigator.share?'<button class="btn" id="frShare">Share code</button>':''}<button class="ghost" id="frCopy">Copy code</button><button class="ghost" id="frDone">Done</button></div></div>`:
-       fr.entering?`<form class="frname" id="frJoin"><label class="muted" for="frCodeIn">Friend’s code</label><div class="custom"><input type="text" id="frCodeIn" maxlength="9" placeholder="ABC 123" autocapitalize="characters" autocomplete="off" required><button class="btn">Add friend</button></div><button type="button" class="ghost" id="frJoinNo">Cancel</button></form>`:
+       fr.entering?`<form class="frname" id="frJoin"><label class="muted" for="frCodeIn">Friend’s code</label><div class="custom"><input type="text" id="frCodeIn" maxlength="12" placeholder="ABCD 2345" autocapitalize="characters" autocomplete="off" required><button class="btn">Add friend</button></div><button type="button" class="ghost" id="frJoinNo">Cancel</button></form>`:
        `<div class="datarow"><button class="btn" id="frInvite">Invite a friend</button><button class="ghost" id="frEnter">Enter a friend’s code</button></div>`}`}
     <div class="msg${fr.msgErr?' err':''}" id="frMsg">${esc(fr.msg)}</div>`;
   if(naming)$('frNameForm').onsubmit=async e=>{e.preventDefault();const v=$('frName').value.trim().replace(/\s+/g,' ');if(!v)return;

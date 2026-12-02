@@ -93,7 +93,7 @@ begin
   delete from friend_invites where user_id = me or expires_at < now();
   loop
     c := '';
-    for i in 1..6 loop c := c || substr(abc, 1 + floor(random() * length(abc))::int, 1); end loop;
+    for i in 1..8 loop c := c || substr(abc, 1 + floor(random() * length(abc))::int, 1); end loop;
     begin
       insert into friend_invites (code, user_id) values (c, me);
       return c;
