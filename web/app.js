@@ -2,7 +2,7 @@
    Workout rules are ported unchanged from prototype/index.html.
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
-const APP_VERSION=11; // keep in step with VERSION in sw.js
+const APP_VERSION=12; // keep in step with VERSION in sw.js
 const STEPS={reps:[10,20,30,40,50],sec:[15,30,45,60,90]},LS='daily100-state';
 // Exercises each person can pick. Fixed ids keep badges like "Push 1,000" working for everyone.
 const PRESETS=[['p','Push-ups','reps'],['s','Sit-ups','reps'],['sq','Squats','reps'],['lu','Lunges','reps'],['bu','Burpees','reps'],
@@ -225,7 +225,7 @@ $('more').onclick=()=>{allBadges=!allBadges;render()};
 /* ---------- saving ---------- */
 let storeErr=false,syncSt='off',syncInfo={},newAcct=false,syncBusy=false;
 function store(){try{localStorage.setItem(LS,JSON.stringify(S));storeErr=false;return true}catch(e){storeErr=true;foot();return false}}
-function save(){if(store()&&window.D100Sync)D100Sync.changed();foot()}
+function save(){if(store()&&window.D100Sync){D100Sync.changed();pubSoon()}foot()}
 const note=t=>$('saveNote').textContent=t;
 
 /* ---------- import / export ---------- */
@@ -339,7 +339,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&su&&!su.first&&!$('
 /* ---------- start ---------- */
 const pickOpen=()=>{const x=reqOn(view).find(e=>done(view,e)<target(view,e));if(x)sel=x;else if(!shown(view).includes(sel))sel=reqOn(view)[0]};
 $('undo').onclick=undo;
-function tick(){const t=today();if(t!==lastToday){if(view===lastToday)view=t;lastToday=t;if(processMissed())save();pickOpen();render()}}
+function tick(){const t=today();if(t!==lastToday){if(view===lastToday)view=t;lastToday=t;if(processMissed())save();pickOpen();render();pubSoon();if(fr.list)renderFriends()}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});setInterval(tick,60000);
 // Another tab or window changed the log: pick it up.
 addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{S=norm(JSON.parse(e.newValue));memo={};render()}catch(err){}}});
@@ -492,15 +492,89 @@ function renderRem(){const box=$('remBox'),n=S.notify;if(!box)return;
       try{const ep=remSub.endpoint;await remSub.unsubscribe();await D100Sync.deletePushSub(ep).catch(()=>{});remSub=null;renderRem();remMsg('Reminders are off on this device.')}
       catch(e){remMsg('Couldn’t turn off: '+e.message,true)}finally{remBusy=false}}}}
 
+/* ---------- friends (see supabase/friends.sql) ---------- */
+// Linked friends see a small summary only: name, streak, and today's required workouts as a percent.
+// This app publishes that summary a moment after each save. "var" so save() can call in before this runs.
+var fr={me:undefined,list:null,err:'',msg:'',code:null,entering:false,editName:false,busy:false,sent:{},pubT:null,loading:false};
+function pubSoon(){if(!window.D100Sync||!D100Sync.isSignedIn()||!S.setup)return;clearTimeout(fr.pubT);fr.pubT=setTimeout(publishNow,1500)}
+async function publishNow(){if(!D100Sync.isSignedIn()||!S.setup)return;memo={};const t=today();
+  try{await D100Sync.publishStats({streak:streakNow(),pct:Math.min(100,Math.round(frac(t)*100)),safe:complete(t)||isFrozen(t),day:t})}catch(e){}}
+// What a friend's numbers mean on this device's today: a summary from yesterday still counts if that day was safe.
+function friendNow(f){const t=today();
+  if(!f.day)return{streak:0,pct:0,note:'Hasn’t shared a workout yet'};
+  if(f.day===t)return{streak:f.streak,pct:f.pct,note:f.safe?(f.pct>=100?'Done today':'Streak freeze today'):`${f.pct}% done today`};
+  if(f.day===add(t,-1))return{streak:f.safe?f.streak:0,pct:0,note:'Not started today'};
+  return{streak:0,pct:0,note:'Not started today'}}
+function fring(p,done){const r=11,C=2*Math.PI*r;
+  if(done)return `<svg class="mini" viewBox="0 0 30 30" aria-hidden="true"><circle class="ok" cx="15" cy="15" r="14"/><path d="M9.5 15.5l3.8 3.8 7.2-7.6" fill="none" style="stroke:var(--onAct)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return `<svg class="mini" viewBox="0 0 30 30" aria-hidden="true"><circle class="tr" cx="15" cy="15" r="${r}"/>${p>0?`<circle class="pr" cx="15" cy="15" r="${r}" transform="rotate(-90 15 15)" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-p/100)}"/>`:''}</svg>`}
+function frMsg(t,err){fr.msg=t||'';fr.msgErr=!!err;const el=$('frMsg');if(el){el.textContent=fr.msg;el.className='msg'+(err?' err':'')}}
+async function loadFriends(){if(fr.loading||!D100Sync.isSignedIn())return;fr.loading=true;
+  try{if(fr.me===undefined)fr.me=(await D100Sync.myStats())||null;fr.list=await D100Sync.listFriends();fr.err=''}
+  catch(e){fr.err=/relation|does not exist|schema cache|not find/i.test(e.message||'')?'Friends isn’t set up in Supabase yet (supabase/friends.sql).':'Couldn’t load friends. Check your connection.'}
+  finally{fr.loading=false}renderFriends()}
+const fmtCode=c=>c.length===6?c.slice(0,3)+' '+c.slice(3):c;
+function renderFriends(){const box=$('frBox');if(!box)return;
+  if(!window.D100Sync||!signedNow(syncSt)){box.innerHTML='<p class="muted" style="margin:0">Sign in under <strong>Sync</strong> to see friends’ streaks and share yours.</p>';fr.me=undefined;fr.list=null;return}
+  if(fr.err){box.innerHTML=`<p class="muted" style="margin:0">${fr.err}</p><div class="datarow"><button class="ghost" id="frRetry">Try again</button></div>`;$('frRetry').onclick=()=>{fr.err='';fr.me=undefined;renderFriends()};return}
+  if(fr.me===undefined||fr.list===null){box.innerHTML='<p class="muted" style="margin:0">Loading friends…</p>';loadFriends();return}
+  const name=(fr.me&&fr.me.name)||'',nudgeOk=!fr.me||fr.me.nudges_ok!==false;
+  const cards=fr.list.map(f=>{const n=friendNow(f),nm=esc(f.name||'Your friend'),sent=fr.sent[f.user_id];
+    return `<div class="friend"><span class="fring">${fring(n.pct,n.pct>=100)}</span><div class="fmain"><b>${nm}</b><span class="fstreak"><span style="color:var(--act)">${FLAME}</span>${n.streak?`${fmt(n.streak)}-day streak`:'No streak right now'}</span><span class="muted">${n.note}</span></div>
+      <div class="fbtns"><button class="ghost" data-nudge="${f.user_id}"${sent?' disabled':''}>${sent?'Nudged':'Nudge'}</button><button class="ghost x" data-unfriend="${f.user_id}" aria-label="Remove ${nm}">✕</button></div></div>`}).join('');
+  const naming=fr.editName||!name;
+  box.innerHTML=`${fr.list.length?`<div class="friends">${cards}</div>`:'<p class="muted" style="margin:0">Invite someone to see each other’s streaks and send a nudge when it helps. Friends see your name, streak and how far along today is, never your sets.</p>'}
+    ${naming?`<form class="frname" id="frNameForm"><label class="muted" for="frName">Your name, as friends see it</label><div class="custom"><input type="text" id="frName" maxlength="30" value="${esc(name)}" placeholder="First name" autocomplete="given-name" required><button class="btn">Save</button></div></form>`:
+      `<div class="frme"><span class="muted">Friends see you as <strong>${esc(name)}</strong>.</span> <button class="linkbtn" id="frRename">Change</button></div>
+      <label class="chk"><input type="checkbox" id="frNudgeOk"${nudgeOk?' checked':''}> Let friends nudge me</label>
+      ${fr.code?`<div class="frcode"><p class="muted" style="margin:0">Give your friend this code. It works once, for 24 hours.</p><div class="code">${fmtCode(fr.code)}</div><div class="datarow">${navigator.share?'<button class="btn" id="frShare">Share code</button>':''}<button class="ghost" id="frCopy">Copy code</button><button class="ghost" id="frDone">Done</button></div></div>`:
+       fr.entering?`<form class="frname" id="frJoin"><label class="muted" for="frCodeIn">Friend’s code</label><div class="custom"><input type="text" id="frCodeIn" maxlength="9" placeholder="ABC 123" autocapitalize="characters" autocomplete="off" required><button class="btn">Add friend</button></div><button type="button" class="ghost" id="frJoinNo">Cancel</button></form>`:
+       `<div class="datarow"><button class="btn" id="frInvite">Invite a friend</button><button class="ghost" id="frEnter">Enter a friend’s code</button></div>`}`}
+    <div class="msg${fr.msgErr?' err':''}" id="frMsg">${esc(fr.msg)}</div>`;
+  if(naming)$('frNameForm').onsubmit=async e=>{e.preventDefault();const v=$('frName').value.trim().replace(/\s+/g,' ').slice(0,30);if(!v)return;
+    try{await D100Sync.publishStats({name:v});fr.me=Object.assign(fr.me||{},{name:v});fr.editName=false;frMsg('');publishNow();renderFriends()}catch(err){frMsg('Couldn’t save your name: '+err.message,true)}};
+  else{
+    $('frRename').onclick=()=>{fr.editName=true;renderFriends();$('frName').focus()};
+    $('frNudgeOk').onchange=async e=>{const v=e.target.checked;try{await D100Sync.publishStats({nudges_ok:v});fr.me.nudges_ok=v;frMsg(v?'Friends can nudge you.':'Friends can’t nudge you now.')}catch(err){e.target.checked=!v;frMsg('Couldn’t save that: '+err.message,true)}};
+    if(fr.code){$('frDone').onclick=()=>{fr.code=null;frMsg('');renderFriends()};
+      const text=`Join me on Daily 100: ${location.origin+location.pathname}
+My friend code is ${fmtCode(fr.code)}`;
+      $('frCopy').onclick=async()=>{try{await navigator.clipboard.writeText(fmtCode(fr.code));frMsg('Code copied.')}catch(e){frMsg('Couldn’t copy. Read the code out instead.',true)}};
+      if($('frShare'))$('frShare').onclick=()=>navigator.share({text}).catch(()=>{})}
+    else if(fr.entering){$('frJoinNo').onclick=()=>{fr.entering=false;frMsg('');renderFriends()};
+      $('frJoin').onsubmit=async e=>{e.preventDefault();if(fr.busy)return;fr.busy=true;frMsg('Adding…');
+        try{await D100Sync.acceptInvite($('frCodeIn').value);fr.entering=false;fr.list=await D100Sync.listFriends();frMsg('Friend added.');renderFriends();toast('<b>Friend added.</b> You can see each other’s streaks now.')}
+        catch(err){const m=err.message||'';frMsg(/not found/.test(m)?'That code didn’t work. Check it, or ask for a new one (codes last 24 hours and work once).':/own invite/.test(m)?'That’s your own code. Your friend enters it on their phone.':'Couldn’t add your friend: '+m,true)}
+        finally{fr.busy=false}}}
+    else{$('frEnter').onclick=()=>{fr.entering=true;frMsg('');renderFriends();$('frCodeIn').focus()};
+      $('frInvite').onclick=async()=>{if(fr.busy)return;fr.busy=true;frMsg('Making a code…');
+        try{fr.code=await D100Sync.createInvite();frMsg('');renderFriends()}catch(err){frMsg('Couldn’t make a code: '+err.message,true)}finally{fr.busy=false}}}}
+  box.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=async()=>{const id=b.dataset.nudge,f=fr.list.find(x=>x.user_id===id),nm=(f&&f.name)||'Your friend';
+    b.disabled=true;frMsg(`Nudging ${nm}…`);
+    try{const r=await D100Sync.nudgeFriend(id);
+      if(r.sent){fr.sent[id]=1;frMsg(`Nudge sent. ${nm} will get a little encouragement.`)}
+      else{if(r.skipped==='already')fr.sent[id]=1;
+        frMsg({done:`${nm} is already done today.`,already:`You already nudged ${nm} today.`,off:`${nm} has nudges turned off.`,'no devices':`${nm} hasn’t turned on reminders yet, so a nudge can’t reach them.`}[r.skipped]||`The nudge didn’t go through. ${nm}’s phone may need reminders turned on again.`);
+        if(!fr.sent[id])b.disabled=false}}
+    catch(err){frMsg('Couldn’t send the nudge: '+(/unknown action/.test(err.message)?'the reminder function in Supabase needs updating.':err.message),true);b.disabled=false}
+    renderFriends()});
+  box.querySelectorAll('[data-unfriend]').forEach(b=>b.onclick=()=>{const id=b.dataset.unfriend,f=fr.list.find(x=>x.user_id===id),nm=esc((f&&f.name)||'this friend');
+    sheet(`<h3>Remove ${nm}?</h3><p>You’ll stop seeing each other’s streaks and can’t nudge each other. You can invite them again any time.</p><div class="col"><button class="btn" id="unYes">Remove</button><button class="ghost" id="unNo">Cancel</button></div>`);
+    $('unNo').onclick=closeSheet;
+    $('unYes').onclick=async()=>{closeSheet();try{await D100Sync.removeFriend(id);fr.list=fr.list.filter(x=>x.user_id!==id);frMsg('Friend removed.');renderFriends()}catch(err){frMsg('Couldn’t remove: '+err.message,true)}}})}
+// Keep friends' cards current while the app is open.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&fr.list&&!fr.code&&!fr.entering&&!fr.editName){fr.list=null;renderFriends()}});
+setInterval(()=>{if(!document.hidden&&fr.list&&!fr.code&&!fr.entering&&!fr.editName){D100Sync.listFriends().then(l=>{fr.list=l;renderFriends()}).catch(()=>{})}},300000);
+
 if(window.D100Sync){
   D100Sync.init({get:()=>S,set:setFromServer,merge:mergeDocs,
     status:(st,info)=>{const was=syncSt;syncSt=st;syncInfo=info;foot();
       // Leave the sign-in forms alone while the person is typing in them.
       if(!(st==='signedout'&&was==='signedout'))renderSync();
-      if(signedNow(st)!==signedNow(was))renderRem()}});
+      if(signedNow(st)!==signedNow(was)){renderRem();renderFriends();if(signedNow(st))publishNow()}}});
   setInterval(()=>{if(syncSt==='synced')renderSync()},60000)}
 else{syncSt='unavailable';renderSync()}
-renderRem();
+renderRem();renderFriends();
 
 /* ---------- offline support ---------- */
 // When a newer version of the app takes over, reload once so it shows straight away

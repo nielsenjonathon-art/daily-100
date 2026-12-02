@@ -135,6 +135,38 @@ window.D100Sync = (function () {
     return r.data;
   }
 
+  // ---- Friends (see supabase/friends.sql) ----
+  // Friends only ever see shared_stats: name, streak, today's percent. Never the log.
+  async function publishStats(s) {
+    const r = await sb.from('shared_stats').upsert({ user_id: uid, ...s, updated_at: new Date().toISOString() });
+    if (r.error) throw r.error;
+  }
+  async function myStats() {
+    const r = await sb.from('shared_stats').select('*').eq('user_id', uid).maybeSingle();
+    if (r.error) throw r.error; return r.data;
+  }
+  async function listFriends() {
+    const l = await sb.from('friend_links').select('b,created_at').eq('a', uid);
+    if (l.error) throw l.error;
+    const ids = (l.data || []).map((x) => x.b);
+    if (!ids.length) return [];
+    const s = await sb.from('shared_stats').select('user_id,name,streak,pct,safe,day,updated_at').in('user_id', ids);
+    if (s.error) throw s.error;
+    return ids.map((id) => Object.assign({ user_id: id, name: '', streak: 0, pct: 0, safe: false, day: null }, (s.data || []).find((x) => x.user_id === id) || {}));
+  }
+  async function createInvite() { const r = await sb.rpc('create_invite'); if (r.error) throw r.error; return r.data; }
+  async function acceptInvite(code) { const r = await sb.rpc('accept_invite', { invite: code }); if (r.error) throw r.error; return r.data; }
+  async function removeFriend(id) { const r = await sb.rpc('remove_friend', { friend: id }); if (r.error) throw r.error; }
+  async function nudgeFriend(id) {
+    const r = await sb.functions.invoke((window.D100_CONFIG || {}).pushFunction || 'daily100-nudge', { body: { action: 'nudge', to: id } });
+    if (r.error) {
+      let why = r.error.message;
+      try { const j = await r.error.context.json(); if (j && j.error) why = j.error; } catch (e) {}
+      throw new Error(why);
+    }
+    return r.data;
+  }
+
   async function signOut() {
     await sync();
     try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
@@ -143,5 +175,7 @@ window.D100Sync = (function () {
 
   return { init, changed, sync, signIn, createAccount, signOut,
     passkeysSupported, passkeySignIn, addPasskey, listPasskeys, removePasskey,
-    isSignedIn, savePushSub, deletePushSub, testPush, get status() { return status; } };
+    isSignedIn, savePushSub, deletePushSub, testPush,
+    publishStats, myStats, listFriends, createInvite, acceptInvite, removeFriend, nudgeFriend,
+    get status() { return status; } };
 })();

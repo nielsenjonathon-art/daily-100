@@ -214,6 +214,47 @@ async function runTest(req) {
   return { results };
 }
 
+/* ---------- nudges between friends (see supabase/friends.sql) ---------- */
+// Encouraging, fixed wording (no typed messages). One per sender → friend per day, only between
+// linked friends, never on a day the friend has already finished (or frozen).
+function cheer(name, streak) {
+  const lines = [
+    `${name} is cheering you on. You've got this!`,
+    `${name} believes in you. Let's get today's reps in!`,
+    `${name} sent you a boost. Every set counts.`,
+    `${name} is in your corner. One set at a time!`
+  ];
+  if (streak >= 2) lines.push(`${name} says: ${streak} days strong. Keep it going!`);
+  return lines[Math.floor(Math.random() * lines.length)];
+}
+async function runNudge(req, to) {
+  const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const who = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: ANON, Authorization: `Bearer ${token}` } });
+  if (!who.ok) return { error: 'not signed in', status: 401 };
+  const me = (await who.json()).id;
+  if (!to || !/^[0-9a-f-]{36}$/i.test(to)) return { error: 'no friend given', status: 400 };
+  const linked = await rest(`friend_links?select=b&a=eq.${me}&b=eq.${to}`);
+  if (!linked.length) return { error: 'not friends', status: 403 };
+  const stats = await rest(`shared_stats?select=user_id,name,nudges_ok&user_id=in.(${me},${to})`);
+  const mine = stats.find((s) => s.user_id === me) || {}, theirs = stats.find((s) => s.user_id === to) || {};
+  if (theirs.nudges_ok === false) return { skipped: 'off' };
+  const devices = await rest(`push_subs?select=*&user_id=eq.${to}`);
+  if (!devices.length) return { skipped: 'no devices' };
+  const { day } = localNow(devices[0].tz);
+  const docs = await rest(`app_state?select=doc&user_id=eq.${to}`);
+  const doc = (docs[0] && docs[0].doc) || {};
+  const r = rules(doc);
+  if (doc.start && (r.complete(day) || r.isFrozen(day))) return { skipped: 'done' };
+  try { await rest('nudges_sent', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ from_id: me, to_id: to, day }) }); }
+  catch (e) { return { skipped: 'already' }; }
+  const name = (mine.name || '').trim() || 'A friend';
+  const streak = doc.start ? r.streakFrom(add(day, -1)) : 0;
+  const payload = { title: `${name} nudged you`, body: cheer(name, streak), url: APP_URL, tag: `daily100-friend-${me}` };
+  const results = [];
+  for (const d of devices) results.push(await sendTo(d, payload));
+  return { sent: results.filter((x) => x.status < 300).length, results };
+}
+
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -227,6 +268,7 @@ Deno.serve(async (req) => {
       return json(await runCron());
     }
     if (body.action === 'test') { const r = await runTest(req); return json(r, r.status || 200); }
+    if (body.action === 'nudge') { const r = await runNudge(req, body.to); return json(r, r.status || 200); }
     return json({ error: 'unknown action' }, 400);
   } catch (e) {
     return json({ error: String(e && e.message || e) }, 500);
