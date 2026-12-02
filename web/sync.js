@@ -115,6 +115,26 @@ window.D100Sync = (function () {
   async function listPasskeys() { const r = await sb.auth.passkey.list(); if (r.error) throw r.error; return r.data || []; }
   async function removePasskey(passkeyId) { const r = await sb.auth.passkey.delete({ passkeyId }); if (r.error) throw r.error; }
 
+  // ---- Reminder notifications ----
+  const isSignedIn = () => !!uid;
+  async function savePushSub(json, tz) {
+    const r = await sb.from('push_subs').upsert({ endpoint: json.endpoint, user_id: uid, p256dh: json.keys.p256dh, auth: json.keys.auth, tz });
+    if (r.error) throw r.error;
+  }
+  async function deletePushSub(endpoint) {
+    const r = await sb.from('push_subs').delete().eq('endpoint', endpoint);
+    if (r.error) throw r.error;
+  }
+  async function testPush() {
+    const r = await sb.functions.invoke((window.D100_CONFIG || {}).pushFunction || 'daily100-nudge', { body: { action: 'test' } });
+    if (r.error) {
+      let why = r.error.message;
+      try { const j = await r.error.context.json(); if (j && j.error) why = j.error; } catch (e) {}
+      const e = new Error(why); e.status = r.error.context && r.error.context.status; throw e;
+    }
+    return r.data;
+  }
+
   async function signOut() {
     await sync();
     try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
@@ -122,5 +142,6 @@ window.D100Sync = (function () {
   }
 
   return { init, changed, sync, signIn, createAccount, signOut,
-    passkeysSupported, passkeySignIn, addPasskey, listPasskeys, removePasskey, get status() { return status; } };
+    passkeysSupported, passkeySignIn, addPasskey, listPasskeys, removePasskey,
+    isSignedIn, savePushSub, deletePushSub, testPush, get status() { return status; } };
 })();

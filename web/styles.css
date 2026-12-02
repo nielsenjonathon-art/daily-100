@@ -130,3 +130,7 @@ input[type=password]{font:inherit;font-size:16px;min-height:44px;border:1px soli
 .authform .or{margin:6px 0 10px;text-align:center}
 .pkrow{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .pkrow .muted{margin-top:2px}
+.remtimes{display:grid;grid-template-columns:auto minmax(0,160px);gap:8px 14px;align-items:center;margin:14px 0 4px;max-width:360px}
+.remtimes .chk{grid-column:1/-1;display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.remtimes input[type=checkbox]{width:22px;height:22px;accent-color:var(--act)}
+.remtimes input[type=time]:disabled{opacity:.45}

@@ -3,7 +3,7 @@
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
 const EX=[{k:'p',name:'Push-ups'},{k:'s',name:'Sit-ups'}];
-const APP_VERSION=6; // keep in step with VERSION in sw.js
+const APP_VERSION=7; // keep in step with VERSION in sw.js
 const BASE=100,STEPS=[10,20,30,40,50],CAL='Google Calendar',TITLE='Daily 100: push-ups + sit-ups',LS='daily100-state';
 const FLAME='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 23c-4.3 0-7-2.9-7-6.6 0-3.3 2.2-5.6 3.8-7.4.4 1.6 1.3 2.6 2.4 3 .2-3.6 1.5-6.9 4.3-9.5.3 3.6 2.2 5.6 3.7 7.6 1 1.4 1.8 3 1.8 5.1C21 20.1 16.4 23 12 23z"/></svg>';
 const ICEP='<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/>';
@@ -24,8 +24,8 @@ const span=(a,b)=>Math.round((parse(b)-parse(a))/864e5)+1;
 const plural=(n,w)=>`${fmt(n)} ${w}${n===1?'':'s'}`;
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const fresh=()=>({v:1,start:today(),log:{},freezes:0,frozen:{},awarded:{},proc:null,seen:{},lvl:1,cal:{on:false,time:'06:30',calId:null,calName:null,series:{}}});
-function norm(o){const f=fresh();if(!o||typeof o!=='object')return f;const s=Object.assign(f,o);s.cal=Object.assign(fresh().cal,o.cal||{});s.cal.series=s.cal.series||{};return s}
+const fresh=()=>({v:1,start:today(),log:{},freezes:0,frozen:{},awarded:{},proc:null,seen:{},lvl:1,cal:{on:false,time:'06:30',calId:null,calName:null,series:{}},notify:{nudge:'19:00',last:'21:30',lastOn:true}});
+function norm(o){const f=fresh();if(!o||typeof o!=='object')return f;const s=Object.assign(f,o);s.cal=Object.assign(fresh().cal,o.cal||{});s.cal.series=s.cal.series||{};s.notify=Object.assign(fresh().notify,o.notify||{});return s}
 let S=norm((()=>{try{return JSON.parse(localStorage.getItem(LS))}catch(e){return null}})());
 let view=today(),lastToday=today(),sel='p',memo={},saveT=null,allBadges=false;
 
@@ -229,7 +229,7 @@ function mergeDocs(a,b){a=norm(a);b=norm(b);const m=norm(JSON.parse(JSON.stringi
 function setFromServer(doc){S=norm(doc);memo={};store();
   if(processMissed())save();
   for(const b of BADGES)if(b[4](stats()))S.seen[b[0]]=1;S.lvl=Math.max(S.lvl,level(stats().xp).L);
-  if(view>today()||view<S.start)view=today();pickOpen();render()}
+  if(view>today()||view<S.start)view=today();pickOpen();render();if(typeof renderRem==='function')renderRem()}
 function foot(){if(storeErr)return note('Could not save on this device. Storage may be full or blocked.');
   note({syncing:'Saved on this device. Syncing…',synced:'Saved and synced to your account.',offline:'Saved on this device. It will sync when you’re back online.',error:'Saved on this device. Sync didn’t finish; it will try again.'}[syncSt]||'Saved on this device.')}
 function syncMsg(t,err){const el=$('syncMsg');if(el){el.textContent=t||'';el.className='msg'+(err?' err':'')}}
@@ -290,13 +290,69 @@ function authErr(e){const m=((e&&e.message)||'').toLowerCase();
   if(/rate|too many/.test(m))return 'Too many tries in a short time. Wait a few minutes, then try again.';
   if(/fetch|network|failed to/.test(m))return 'Couldn’t reach the server. Check your connection and try again.';
   return 'That didn’t work: '+((e&&e.message)||'unknown error')}
+/* ---------- reminders (push notifications) ---------- */
+// A nudge at the workout time and a streak alert, sent by the Supabase function daily100-nudge.
+// Times live in the log document (S.notify) so they sync; each device registers its own delivery address.
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const signedNow=st=>['syncing','synced','offline','error'].includes(st);
+let remSub,remBusy=false,remRefreshed=false;   // remSub: undefined = not checked yet, null = off on this device
+const tzNow=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch(e){return 'UTC'}};
+function keyBytes(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const b=atob(s),o=new Uint8Array(b.length);for(let i=0;i<b.length;i++)o[i]=b.charCodeAt(i);return o}
+function remMsg(t,err){const el=$('remMsg');if(el){el.textContent=t||'';el.className='msg'+(err?' err':'')}}
+async function remCheck(){try{const reg=await navigator.serviceWorker.ready;remSub=await reg.pushManager.getSubscription()}catch(e){remSub=null}
+  // Keep the server's copy current (time zone after travel, or a device the server forgot).
+  if(remSub&&!remRefreshed&&D100Sync.isSignedIn()){remRefreshed=true;D100Sync.savePushSub(remSub.toJSON(),tzNow()).catch(()=>{remRefreshed=false})}
+  renderRem()}
+const t12=t=>{let[h,m]=t.split(':').map(Number);const ap=h<12?'AM':'PM';h=h%12||12;return `${h}:${pad(m)} ${ap}`};
+function renderRem(){const box=$('remBox'),n=S.notify;if(!box)return;
+  const intro=`<p class="muted" style="margin:0 0 12px">A nudge at ${t12(n.nudge)} if today isn’t done${n.lastOn?`, and a streak alert at ${t12(n.last)} if your streak is at risk`:''}. Finished days stay quiet.</p>`;
+  const say=t=>{box.innerHTML=intro+`<p style="margin:0">${t}</p>`};
+  if(!pushOK()||(isIOS&&!standalone()))return say(isIOS&&!standalone()?'Open Daily 100 from your Home Screen to turn on reminders. iPhone only allows notifications for apps added to the Home Screen.':'This browser can’t show notifications.');
+  if(!window.D100Sync||!(window.D100_CONFIG||{}).vapidPublicKey)return say('Reminders need sync, which isn’t available right now.');
+  if(!signedNow(syncSt))return say('Sign in under <strong>Sync</strong> first, so reminders know what’s left today.');
+  if(Notification.permission==='denied')return say(isIOS?'Notifications are blocked for Daily 100. Turn them on in iPhone <strong>Settings → Notifications → Daily 100</strong>, then come back here.':'Notifications are blocked for this site. Allow them in your browser’s site settings, then reload.');
+  if(remSub===undefined){say('Checking…');remCheck();return}
+  const on=!!remSub;
+  box.innerHTML=intro+`<div><span class="dot${on?' on':''}"></span><strong>${on?'On for this device':'Off on this device'}</strong></div>
+    <div class="remtimes"><label class="muted" for="remNudge">Workout nudge</label><input type="time" id="remNudge" value="${n.nudge}">
+    <label class="muted" for="remLast">Streak alert</label><input type="time" id="remLast" value="${n.last}"${n.lastOn?'':' disabled'}>
+    <label class="chk"><input type="checkbox" id="remLastOn"${n.lastOn?' checked':''}> Send the streak alert</label></div>
+    <div class="datarow">${on?'<button class="ghost" id="remTest">Send a test</button><button class="ghost" id="remOff">Turn off</button>':'<button class="btn" id="remOn">Turn on reminders</button>'}</div><div class="msg" id="remMsg"></div>`;
+  const setT=(k,v)=>{if(!v||v===S.notify[k])return;S.notify[k]=v;save();renderRem();remMsg('Saved. Changes reach the reminder service within a minute.')};
+  $('remNudge').onchange=e=>setT('nudge',e.target.value);
+  $('remLast').onchange=e=>setT('last',e.target.value);
+  $('remLastOn').onchange=e=>{S.notify.lastOn=e.target.checked;save();renderRem()};
+  if(!on)$('remOn').onclick=async()=>{if(remBusy)return;remBusy=true;$('remOn').disabled=true;remMsg('Asking for permission…');
+    try{const p=await Notification.requestPermission();   // must be the first step after the tap on iPhone
+      if(p!=='granted'){remMsg(p==='denied'?'Notifications were blocked. Turn them on in iPhone Settings → Notifications → Daily 100.':'Permission wasn’t given. Tap Turn on reminders to try again.',true);$('remOn').disabled=false;return}
+      const reg=await navigator.serviceWorker.ready;
+      const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(D100_CONFIG.vapidPublicKey)});
+      await D100Sync.savePushSub(sub.toJSON(),tzNow());
+      remSub=sub;remRefreshed=true;save();renderRem();remMsg('Reminders are on. Tap “Send a test” to check one arrives.')}
+    catch(e){remMsg('Couldn’t turn on reminders: '+((e&&e.message)||'unknown error'),true);const b=$('remOn');if(b)b.disabled=false}
+    finally{remBusy=false}};
+  if(on){
+    $('remTest').onclick=async()=>{if(remBusy)return;remBusy=true;remMsg('Sending…');
+      try{const r=await D100Sync.testPush(),bad=(r.results||[]).filter(x=>x.status>=300);
+        remMsg(bad.length?`The reminder service couldn’t deliver (${bad.map(x=>x.status+' '+x.host+(x.detail?': '+x.detail:'')).join('; ')}).`:'Sent. It should arrive in a few seconds.',!!bad.length)}
+      catch(e){remMsg(e.status===404&&/no devices/.test(e.message)?'This device isn’t registered with the reminder service yet. Turn reminders off and on again.':
+        /not found|404/i.test(e.message)?'The reminder service isn’t set up in Supabase yet (Edge Function daily100-nudge).':'Test failed: '+e.message,true)}
+      finally{remBusy=false}};
+    $('remOff').onclick=async()=>{if(remBusy)return;remBusy=true;remMsg('Turning off…');
+      try{const ep=remSub.endpoint;await remSub.unsubscribe();await D100Sync.deletePushSub(ep).catch(()=>{});remSub=null;renderRem();remMsg('Reminders are off on this device.')}
+      catch(e){remMsg('Couldn’t turn off: '+e.message,true)}finally{remBusy=false}}}}
+
 if(window.D100Sync){
   D100Sync.init({get:()=>S,set:setFromServer,merge:mergeDocs,
     status:(st,info)=>{const was=syncSt;syncSt=st;syncInfo=info;foot();
       // Leave the sign-in forms alone while the person is typing in them.
-      if(!(st==='signedout'&&was==='signedout'))renderSync()}});
+      if(!(st==='signedout'&&was==='signedout'))renderSync();
+      if(signedNow(st)!==signedNow(was))renderRem()}});
   setInterval(()=>{if(syncSt==='synced')renderSync()},60000)}
 else{syncSt='unavailable';renderSync()}
+renderRem();
 
 /* ---------- offline support ---------- */
 // When a newer version of the app takes over, reload once so it shows straight away
