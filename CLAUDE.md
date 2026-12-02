@@ -28,7 +28,8 @@ A personal at-home workout accountability app for one user, used on an iPhone. I
 - **Monthly challenge:** goal = 200 reps × days in the month, prorated from the start date in the first month. Month champ only counts for months with 7 or more challenge days. The bar has a pace line (where you should be by the start of today) with a line like "60 reps ahead of pace."
 - **Celebrations:** a toast when one workout is finished; a full-screen graphite "Day complete" screen with the streak number counting up when the whole day is done; toasts for new badges and level-ups. Animations respect reduced-motion.
 
-### Google Calendar
+### Google Calendar (prototype only; dropped 2026-12-01)
+- The user chose phone notifications (step 5) instead of calendar reminders, so the new app has no calendar feature. The rules below describe the old artifact only.
 - Connect or disconnect in the app. When disconnecting: remove reminders or keep them.
 - Reminders go on the user's **"Work-Out"** Google Calendar by default (the first calendar with "workout" in its name). A picker lets them choose another; changing it moves the reminders.
 - Each month gets one daily repeating event (RRULE FREQ=DAILY until the month's last day), 6:30 AM by default, 15 minutes long, with a popup reminder at start time. Title: "Daily 100: push-ups + sit-ups". Changing the time moves the reminders.
@@ -68,7 +69,7 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
 - `web/config.js` holds the Supabase URL and publishable key (public by design; RLS protects data). Never put the secret/service_role key in the repo.
 - The supabase-js library loads from jsDelivr pinned at 2.118.0 (passkeys need 2.105+). The service worker serves app files network-first (3s timeout, cached copy offline) and fonts/the library cache-first; Supabase API calls are never cached.
 - "Your data" section: Import my log (paste or file, validated, confirm before replacing), Copy backup, Download backup.
-- Google Calendar section is a placeholder until step 6; the `cal` part of the data is kept as-is on import.
+- No Google Calendar feature (dropped 2026-12-01); the `cal` part of the data is kept as-is on import but unused.
 - Local testing: `serve.ps1` serves `web/` at http://localhost:8080 (`.claude/launch.json` entry `daily100`).
 
 ## Progress
@@ -81,6 +82,7 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
 - 2026-12-01: Export button removed from the live artifact (version 8 = `prototype/index.html` with title "Fitness App"). The artifact still runs the Google Calendar reminders until step 6.
 
 - 2026-12-01: Step 5 (reminders) built as version 7. Rules the user chose: a workout nudge at 19:00 if today isn't complete, and a streak alert at 21:30 only if today isn't complete and the streak before today is above 0 (mentions a freeze will be used if one is held). Finished days send nothing. Times are editable in the app and stored in the log document as `notify: {nudge, last, lastOn}`. Pieces: `supabase/notifications.sql` (push_subs: one row per device with its time zone; push_sent: one row per user/day/kind so nothing sends twice), Edge Function `supabase/functions/daily100-nudge/index.ts` (pasted into the Supabase dashboard; runs every 15 min via pg_cron + pg_net with header x-cron-secret; sends up to 2 h late, never twice; Web Push encryption hand-written with WebCrypto and verified against RFC 8291 Appendix A), `sw.js` push + notificationclick handlers, Reminders section in `app.js`. Secrets (VAPID private key, cron secret) live only in Supabase and in the git-ignored `supabase/SETUP-SECRETS.local.md`. iPhone only allows notifications in the Home Screen app. Test notification confirmed on the iPhone 2026-12-01 (needed `grant … to service_role` on push_subs, push_sent and app_state, now in the SQL files).
+- 2026-12-01: Version 8: notification titles are "Workout reminder" (nudge), "Streak at risk" (streak alert) and "Test reminder" (the function in the Supabase dashboard must be re-pasted after changing `index.ts`). Google Calendar section removed from the app.
 
 ## Plan (agreed with the user)
 1. **Installable web app (PWA)** for iPhone: web app manifest, icons, service worker for offline use, installed via Safari's Add to Home Screen. Not a native app for now.
@@ -88,7 +90,7 @@ The user's existing log lives in their Claude account. Plan a one-time export: a
 3. **Sync:** Supabase or Firebase, so the log is backed up and works on phone and computer.
 4. **Login:** passkey with Face ID as the main sign-in, with email (password or a sign-in link) as the backup.
 5. **Push notifications** for workout nudges (supported for home-screen web apps on iPhone).
-6. **Google Calendar** through the app's own Google sign-in, keeping the same behavior as above.
+6. ~~Google Calendar~~ dropped 2026-12-01: the user prefers the phone notifications from step 5.
 7. **More exercises** beyond push-ups and sit-ups.
 8. A native app (Expo, $99/yr Apple Developer Program, TestFlight) only if widgets or Apple Health become must-haves.
 

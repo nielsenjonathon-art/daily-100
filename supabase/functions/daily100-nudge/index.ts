@@ -114,11 +114,11 @@ function messageFor(kind, doc, day) {
   if (!doc.start || day < doc.start || r.complete(day)) return null;
   const p = r.left(day, 'p'), s = r.left(day, 's'), total = p + s;
   const detail = [p ? plural(p, 'push-up') : '', s ? plural(s, 'sit-up') : ''].filter(Boolean).join(' and ');
-  if (kind === 'nudge') return { title: 'Daily 100', body: `${plural(total, 'rep')} left today: ${detail}.` };
+  if (kind === 'nudge') return { title: 'Workout reminder', body: `${plural(total, 'rep')} left today: ${detail}.` };
   const streak = r.streakFrom(add(day, -1));
   if (streak <= 0) return null;                         // nothing at risk
   const fz = (doc.freezes || 0) > 0 ? ' Otherwise a streak freeze will be used.' : '';
-  return { title: 'Streak alert', body: `Your ${streak.toLocaleString('en-US')}-day streak needs today. ${plural(total, 'rep')} left: ${detail}.${fz}` };
+  return { title: 'Streak at risk', body: `Your ${streak.toLocaleString('en-US')}-day streak needs today. ${plural(total, 'rep')} left: ${detail}.${fz}` };
 }
 
 /* ---------- database (service role, bypasses row security) ---------- */
@@ -191,7 +191,7 @@ async function runTest(req) {
   const doc = (docs[0] && docs[0].doc) || {};
   const { day } = localNow(devices[0].tz);
   const m = messageFor('nudge', doc, day);
-  const payload = { title: 'Daily 100', body: m ? `Reminders work. ${m.body}` : 'Reminders work. Today is already done!', url: APP_URL, tag: 'daily100-test' };
+  const payload = { title: 'Test reminder', body: m ? `Reminders work. ${m.body}` : 'Reminders work. Today is already done!', url: APP_URL, tag: 'daily100-test' };
   const results = [];
   for (const d of devices) results.push(await sendTo(d, payload));
   return { results };
