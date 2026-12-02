@@ -88,7 +88,8 @@ const add = (k, n) => key(parse(k) + n * 864e5);
 const dow = (k) => (new Date(parse(k)).getUTCDay() + 6) % 7;   // Monday = 0
 const DEF_EX = { p: { name: 'Push-ups', unit: 'reps' }, s: { name: 'Sit-ups', unit: 'reps' } };
 function rules(doc) {
-  const log = doc.log || {}, start = doc.start, frozen = doc.frozen || {}, memo = {};
+  const log = doc.log || {}, start = doc.start, frozen = doc.frozen || {}, refunded = doc.refunded || {}, memo = {};
+  const isFrozen = (k) => !!(frozen[k] && !refunded[k]);   // a freeze handed back (day finished anyway) doesn't count
   const ex = { ...DEF_EX, ...(doc.ex || {}) };
   const ok = Array.isArray(doc.plan) && doc.plan.length && doc.plan.every((p) => p && p.from && Array.isArray(p.req) && p.req.length);
   const plan = (ok ? [...doc.plan] : [{ from: start, req: [['p', 100], ['s', 100]] }]).sort((a, b) => (a.from < b.from ? -1 : 1));
@@ -105,9 +106,9 @@ function rules(doc) {
   };
   const left = (k, e) => Math.max(0, target(k, e) - done(k, e));
   const complete = (k) => reqOn(k).every((e) => done(k, e) >= target(k, e));
-  const streakFrom = (k) => { let n = 0; while (k >= start) { if (complete(k)) n++; else if (!frozen[k]) break; k = add(k, -1); } return n; };
+  const streakFrom = (k) => { let n = 0; while (k >= start) { if (complete(k)) n++; else if (!isFrozen(k)) break; k = add(k, -1); } return n; };
   const info = (e) => ex[e] || { name: e, unit: 'reps' };
-  return { done, target, left, complete, streakFrom, reqOn, info };
+  return { done, target, left, complete, streakFrom, reqOn, info, isFrozen };
 }
 function localNow(tz) {
   let parts;
@@ -122,7 +123,7 @@ const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}
 function messageFor(kind, doc, day) {
   if (doc.setup === false) return null;                  // hasn't picked exercises yet
   const r = rules(doc);
-  if (!doc.start || day < doc.start || r.complete(day)) return null;
+  if (!doc.start || day < doc.start || r.complete(day) || r.isFrozen(day)) return null;   // done, or a freeze is on today
   const items = r.reqOn(day).map((e) => ({ e, n: r.left(day, e), ...r.info(e) })).filter((x) => x.n > 0);
   const reps = items.filter((x) => x.unit !== 'sec').reduce((a, x) => a + x.n, 0);
   const timed = items.some((x) => x.unit === 'sec');
@@ -133,8 +134,8 @@ function messageFor(kind, doc, day) {
   if (kind === 'nudge') return { title: 'Workout reminder', body: `${lead}: ${detail}.` };
   const streak = r.streakFrom(add(day, -1));
   if (streak <= 0) return null;                         // nothing at risk
-  const fz = (doc.freezes || 0) > 0 ? ' Otherwise a streak freeze will be used.' : '';
-  return { title: 'Streak at risk', body: `Your ${streak.toLocaleString('en-US')}-day streak needs today. ${timed ? 'Left' : `${plural(reps, 'rep')} left`}: ${detail}.${fz}` };
+  const fz = (doc.freezes || 0) > 0 ? ' Or open the app and use a streak freeze before midnight.' : '';
+  return { title: 'Streak at risk', body: `Your ${streak.toLocaleString('en-US')}-day streak ends at midnight unless you finish today. ${timed ? 'Left' : `${plural(reps, 'rep')} left`}: ${detail}.${fz}` };
 }
 
 /* ---------- database (service role, bypasses row security) ---------- */

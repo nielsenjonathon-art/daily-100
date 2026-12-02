@@ -2,7 +2,7 @@
    Workout rules are ported unchanged from prototype/index.html.
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
-const APP_VERSION=10; // keep in step with VERSION in sw.js
+const APP_VERSION=11; // keep in step with VERSION in sw.js
 const STEPS={reps:[10,20,30,40,50],sec:[15,30,45,60,90]},LS='daily100-state';
 // Exercises each person can pick. Fixed ids keep badges like "Push 1,000" working for everyone.
 const PRESETS=[['p','Push-ups','reps'],['s','Sit-ups','reps'],['sq','Squats','reps'],['lu','Lunges','reps'],['bu','Burpees','reps'],
@@ -34,7 +34,7 @@ const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
    Exercises in ex that aren't hidden and aren't required are extras: logged for XP only.
    setup: false until the person finishes the setup page (older logs are push-ups + sit-ups at 100). */
 const defEx=()=>({p:{name:'Push-ups',unit:'reps'},s:{name:'Sit-ups',unit:'reps'}});
-const fresh=()=>({v:1,start:today(),log:{},freezes:0,frozen:{},awarded:{},proc:null,seen:{},lvl:1,cal:{on:false,time:'06:30',calId:null,calName:null,series:{}},notify:{nudge:'19:00',last:'21:30',lastOn:true},ex:defEx(),plan:[],setup:false});
+const fresh=()=>({v:1,start:today(),log:{},freezes:0,frozen:{},refunded:{},awarded:{},proc:null,seen:{},lvl:1,cal:{on:false,time:'06:30',calId:null,calName:null,series:{}},notify:{nudge:'19:00',last:'21:30',lastOn:true},ex:defEx(),plan:[],setup:false});
 const goodPlan=(p,ex)=>Array.isArray(p)&&p.length&&p.every(x=>x&&isDay(x.from||'')&&Array.isArray(x.req)&&x.req.length&&x.req.every(r=>Array.isArray(r)&&ex[r[0]]&&r[1]>0));
 function norm(o){const f=fresh();if(!o||typeof o!=='object')o={setup:false};const s=Object.assign(f,o);s.cal=Object.assign(fresh().cal,o.cal||{});s.cal.series=s.cal.series||{};s.notify=Object.assign(fresh().notify,o.notify||{});
   s.ex=Object.assign(defEx(),o.ex&&typeof o.ex==='object'?o.ex:{});
@@ -69,11 +69,13 @@ const leftOn=k=>{const o={reps:0,sec:0};for(const e of reqOn(k))o[unitOf(e)]+=Ma
 const mmss=v=>`${Math.floor(v/60)}:${pad(v%60)}`;
 const fmtV=(v,u)=>u==='sec'?(v>=60?mmss(v):`${v}s`):fmt(v);
 const xpOf=(v,u)=>u==='sec'?Math.floor(v/2):v;   // timed exercises: 1 XP per 2 seconds
-function streakFrom(k){let n=0;while(k>=S.start){if(complete(k))n++;else if(!S.frozen[k])break;k=add(k,-1)}return n}
+// A freeze spent on a day (frozen) counts unless it was handed back because the day got finished anyway (refunded).
+const isFrozen=k=>!!(S.frozen[k]&&!S.refunded[k]);
+function streakFrom(k){let n=0;while(k>=S.start){if(complete(k))n++;else if(!isFrozen(k))break;k=add(k,-1)}return n}
 const streakNow=()=>{const t=today();return(complete(t)?1:0)+streakFrom(add(t,-1))};
-function processMissed(){const y=add(today(),-1);let k=S.proc?add(S.proc,1):S.start,ch=false;
-  while(k<=y){if(!complete(k)&&!S.frozen[k]&&S.freezes>0&&streakFrom(add(k,-1))>0){S.freezes--;S.frozen[k]=1;ch=true}k=add(k,1)}
-  if(y>=S.start&&S.proc!==y){S.proc=y;ch=true}return ch}
+// Freezes are used by hand (tap the snowflake) before midnight; a missed day without one breaks the streak.
+// This only records which days have been looked at.
+function processMissed(){const y=add(today(),-1);const ch=y>=S.start&&S.proc!==y;if(ch)S.proc=y;return ch}
 // Monthly challenge: the required rep exercises' daily base targets added up over the month (100 + 100 = 200 a day),
 // prorated from the start date. Counts the reps of exercises that were required on the day they were done.
 const repBase=k=>planOn(k).req.reduce((a,r)=>a+(unitOf(r[0])==='reps'?r[1]:0),0);
@@ -92,7 +94,7 @@ function stats(){const t=today(),tot={};let reps=0,xp=0,maxS=0,cur=0,full=0,bust
     if(complete(k)){cur++;full++;xp+=50;const r=reqOn(k),c=r.map(e=>target(k,e)-baseOf(k,e));
       if(c.some(x=>x>0))xp+=25;if(r.some((e,i)=>unitOf(e)==='reps'&&c[i]>=100))buster=true;
       const last=Math.max(...r.map(e=>{const a=sets(k,e);return a.length?a[a.length-1][1]:0}));if(last<480)early=true}
-    else if(!S.frozen[k]&&k<t)cur=0;
+    else if(!isFrozen(k)&&k<t)cur=0;
     maxS=Math.max(maxS,cur);
     if(dow(k)===6&&add(k,-6)>=S.start){let ok=true;for(let i=0;i<7;i++)if(!complete(add(k,-i)))ok=false;if(ok)weeks++}}
   xp+=weeks*100;
@@ -124,7 +126,10 @@ function logSet(n){const k=view,e=sel,ex=exOf(e);
   const wasEx=done(k,e)>=target(k,e),wasDay=complete(k),wasStreak=streakNow();
   const now=new Date();S.log[k]=S.log[k]||{};(S.log[k][e]=S.log[k][e]||[]).push([n,now.getHours()*60+now.getMinutes()]);memo={};
   const isEx=done(k,e)>=target(k,e),isDay=complete(k);
-  if(isDay&&!wasDay){const st=streakNow();let fz='';
+  if(isDay&&!wasDay){
+    // Finished a day that had a freeze on it: hand the freeze back.
+    if(isFrozen(k)){S.refunded[k]=1;S.freezes=Math.min(2,S.freezes+1);memo={};toast('<b>Freeze returned.</b> You finished the day after all.')}
+    const st=streakNow();let fz='';
     if(k===today()&&st>0&&st%7===0&&!S.awarded[k]&&S.freezes<2){S.freezes++;S.awarded[k]=1;fz='You earned a streak freeze.'}
     celebrate(wasStreak,st,fz)}
   else if(isEx&&!wasEx){const left=reqOn(k).filter(x=>done(k,x)<target(k,x));
@@ -143,17 +148,18 @@ function ring(d,t,u){const r=52,C=2*Math.PI*r,f=Math.min(1,d/t),v=x=>u==='sec'?m
 function mini(k,t){const r=11,C=2*Math.PI*r,f=frac(k);
   const arc=(cls)=>f>0?`<circle class="${cls}" cx="15" cy="15" r="${r}" transform="rotate(-90 15 15)" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-f)}"/>`:'';
   if(complete(k))return `<svg class="mini" viewBox="0 0 30 30"><circle class="ok" cx="15" cy="15" r="14"/><path d="M9.5 15.5l3.8 3.8 7.2-7.6" fill="none" style="stroke:var(--onAct)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  if(S.frozen[k])return `<svg class="mini" viewBox="0 0 30 30"><g class="ice" transform="translate(4 4) scale(.92)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${ICEP}</g></svg>`;
+  if(isFrozen(k))return `<svg class="mini" viewBox="0 0 30 30"><g class="ice" transform="translate(4 4) scale(.92)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${ICEP}</g></svg>`;
   if(k<t)return `<svg class="mini" viewBox="0 0 30 30"><circle class="miss" cx="15" cy="15" r="14"/>${arc('mpr')}</svg>`;
   return `<svg class="mini" viewBox="0 0 30 30"><circle class="tr" cx="15" cy="15" r="${r}"/>${arc('pr')}</svg>`}
-function dayLabel(k,t){if(complete(k))return 'done';if(S.frozen[k])return 'missed, streak freeze used';
+function dayLabel(k,t){if(complete(k))return 'done';if(isFrozen(k))return 'streak freeze used';
   return `${Math.round(frac(k)*100)}% done${k<t?', missed':''}`}
 const leftHTML=l=>[l.reps?`<span>${fmt(l.reps)}</span> rep${l.reps===1?'':'s'}`:'',l.sec?`<span>${mmss(l.sec)}</span> timed`:''].filter(Boolean).join(' + ');
 
 function render(){memo={};const t=today(),s=stats(),lv=level(s.xp),left=leftOn(t);
   $('date').textContent=dayName(t,{weekday:'long',month:'long',day:'numeric'});
   $('left').innerHTML=left.reps||left.sec?`${leftHTML(left)} left today`:'Today’s done. See you tomorrow.';
-  $('chips').innerHTML=`<span class="chip" title="Current streak"><span style="color:var(--butcherLight)">${FLAME}</span>${s.streak?`<b>${s.streak}</b> day${s.streak===1?'':'s'}`:'Start your streak today'}</span><span class="chip" title="Streak freezes (you can hold 2)"><span style="color:var(--sky)">${ICE}</span><b>${S.freezes}</b></span><span class="chip" title="Level"><span style="color:var(--bongo)">${STAR}</span>Lv <b>${lv.L}</b></span>`;
+  $('chips').innerHTML=`<span class="chip" title="Current streak"><span style="color:var(--butcherLight)">${FLAME}</span>${s.streak?`<b>${s.streak}</b> day${s.streak===1?'':'s'}`:'Start your streak today'}</span><button class="chip tap${isFrozen(t)?' on':''}" id="fzChip" aria-label="Streak freezes: ${S.freezes} of 2${isFrozen(t)?', one used today':''}. Show details"><span style="color:var(--sky)">${ICE}</span><b>${S.freezes}</b>${isFrozen(t)?'<small>today frozen</small>':''}</button><span class="chip" title="Level"><span style="color:var(--bongo)">${STAR}</span>Lv <b>${lv.L}</b></span>`;
+  $('fzChip').onclick=freezeSheet;
   $('banner').innerHTML=!S.setup?`<div class="banner"><span>Choose your exercises to start your streak.</span><button id="goSetup">Set up</button></div>`:view!==t?`<div class="banner"><span>Logging for <strong>${dayName(view,{weekday:'long',month:'short',day:'numeric'})}</strong></span><button id="back">Back to today</button></div>`:'';
   if(!S.setup)$('goSetup').onclick=()=>openSetup();
   else if(view!==t)$('back').onclick=()=>{view=t;render()};
@@ -189,6 +195,23 @@ function render(){memo={};const t=today(),s=stats(),lv=level(s.xp),left=leftOn(t
 function toast(html){const d=document.createElement('div');d.className='toast';d.innerHTML=html;$('toasts').append(d);setTimeout(()=>d.remove(),3800)}
 function sheet(html,full){$('modal').classList.toggle('full',!!full);$('sheet').innerHTML=html;$('modal').classList.add('on');const b=$('sheet').querySelector('button');if(b)b.focus()}
 const closeSheet=()=>$('modal').classList.remove('on','full');
+// Streak freezes: earned every 7 days of streak (hold 2), used by hand before midnight on a day you can't finish.
+function freezeSheet(){const t=today(),prev=streakFrom(add(t,-1)),st=streakNow(),next=(Math.floor(st/7)+1)*7;
+  let status,btn='';
+  if(isFrozen(t))status='Today is frozen. Your streak is safe, and today’s missed reps carry over to tomorrow. If you finish today anyway, you get the freeze back.';
+  else if(complete(t))status='Today’s done, so there’s nothing to freeze.';
+  else if(S.frozen[t])status='You already used and got back a freeze today. Finish today to keep your streak.';
+  else if(prev<1)status='There’s no streak to protect yet. Finish today to start one.';
+  else if(!S.freezes)status=`You don’t have a freeze. Finish today to keep your ${prev}-day streak.`;
+  else{status=`Not going to finish today? Use a freeze before midnight to keep your ${prev}-day streak. Today won’t add to it, and today’s missed reps still carry over to tomorrow.`;
+    btn='<button class="btn" id="fzUse">Use a freeze today</button>'}
+  sheet(`<h3>Streak freezes</h3><div class="fzcount">${[0,1].map(i=>`<span class="fz${i<S.freezes?' have':''}">${ICE}</span>`).join('')}</div>
+    <p><strong>You have ${S.freezes} of 2.</strong> ${S.freezes>=2?'That’s the most you can hold.':`Next one at a ${next}-day streak.`}</p>
+    <p class="muted">You earn a freeze every 7 days of streak. If a day ends unfinished without one, your streak resets.</p>
+    <p>${status}</p><div class="col">${btn}<button class="ghost" id="fzClose">Close</button></div>`);
+  $('fzClose').onclick=closeSheet;
+  if(btn)$('fzUse').onclick=()=>{if(today()!==t||complete(t)||S.frozen[t]||!S.freezes)return closeSheet();
+    S.freezes--;S.frozen[t]=1;memo={};save();closeSheet();render();toast(`<b>Freeze used.</b> Your ${prev}-day streak is safe today.`)}}
 function celebrate(from,to,fz){
   sheet(`<div class="win"><div class="flame">${FLAME}</div><div class="count" id="cnt">${calm?to:from}</div><div class="cl">day streak</div><h3>Day complete</h3><p>+50 XP${fz?`. ${fz}`:''}</p><div class="col"><button class="btn" id="ok">Keep it going</button></div></div>`,true);
   $('ok').onclick=closeSheet;
@@ -339,8 +362,8 @@ function mergeDocs(a,b){a=norm(a);b=norm(b);const m=norm(JSON.parse(JSON.stringi
     for(const e of new Set([...Object.keys(x),...Object.keys(y)])){const s=mergeSets(x[e],y[e]);if(s.length)out[e]=s}
     m.log[k]=out}
   const only=(o,p)=>Object.keys(o).filter(k=>!p[k]).length;
-  m.freezes=Math.max(0,Math.min(2,b.freezes+only(a.awarded,b.awarded)-only(a.frozen,b.frozen)));
-  for(const f of['frozen','awarded','seen'])m[f]=Object.assign({},b[f],a[f]);
+  m.freezes=Math.max(0,Math.min(2,b.freezes+only(a.awarded,b.awarded)-only(a.frozen,b.frozen)+only(a.refunded,b.refunded)));
+  for(const f of['frozen','refunded','awarded','seen'])m[f]=Object.assign({},b[f],a[f]);
   m.proc=[a.proc,b.proc].filter(Boolean).sort().pop()||null;
   m.lvl=Math.max(a.lvl||1,b.lvl||1);
   // Exercises: a log that was never set up gives way to one that was. Both set up: union the exercises

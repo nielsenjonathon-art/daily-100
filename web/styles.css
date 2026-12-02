@@ -173,3 +173,11 @@ body.paged{overflow:hidden}
 .ex.extra{justify-content:center;gap:6px}
 .ex.extra .xnum{font:800 clamp(44px,12vw,60px)/1 var(--num);margin:10px 0 4px}
 .seg{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+/* streak freeze chip (tappable) and panel */
+button.chip{color:inherit;font-family:inherit;min-height:44px;cursor:pointer}
+.chip small{font-weight:500;font-size:12px;opacity:.85;margin-left:2px}
+.chip.on{background:#D2DCD72e;border-color:var(--sky)}
+.fzcount{display:flex;gap:12px;justify-content:center;margin:10px 0 4px}
+.fzcount .fz{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;border:2px dashed var(--line);color:var(--soft)}
+.fzcount .fz.have{border:0;background:var(--sky);color:var(--navy)}
+.fzcount svg{width:28px;height:28px}

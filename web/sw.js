@@ -2,7 +2,7 @@
    App files: newest from the network when online (3-second limit), saved copy when offline.
    Fonts and the pinned sync library never change, so they come from the saved copy first.
    Bump VERSION (and APP_VERSION in app.js) whenever app files change. */
-const VERSION = 'd100-v10';
+const VERSION = 'd100-v11';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'sync.js', 'config.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const FIXED_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'];
