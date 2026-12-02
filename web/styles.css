@@ -127,3 +127,6 @@ input:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .authform{display:grid;gap:6px;max-width:420px}
 .authform .btn{margin-top:8px}
 input[type=password]{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.authform .or{margin:6px 0 10px;text-align:center}
+.pkrow{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.pkrow .muted{margin-top:2px}

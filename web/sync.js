@@ -21,7 +21,8 @@ window.D100Sync = (function () {
     if (!c.supabaseUrl || !c.supabaseKey) return setStatus('unconfigured');
     if (!window.supabase || !window.supabase.createClient) return setStatus('unavailable');
     sb = window.supabase.createClient(c.supabaseUrl, c.supabaseKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'daily100-auth' }
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'daily100-auth',
+        experimental: { passkey: true } }   // Supabase passkeys are experimental (needs supabase-js 2.105+)
     });
     sb.auth.onAuthStateChange((ev, session) => {
       // Supabase advises against awaiting its own calls inside this callback.
@@ -101,11 +102,25 @@ window.D100Sync = (function () {
     if (!r.data || !r.data.session) { const e = new Error('confirm email is on'); e.code = 'confirm_on'; throw e; }
     signedIn(r.data.user);
   }
+  // ---- Passkeys (Face ID / Touch ID) ----
+  const passkeysSupported = () => !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+  async function passkeySignIn() {
+    const r = await sb.auth.signInWithPasskey();
+    if (r.error) throw r.error;
+    const u = (r.data && (r.data.user || (r.data.session && r.data.session.user))) ||
+      ((await sb.auth.getSession()).data.session || {}).user;
+    if (u) signedIn(u);
+  }
+  async function addPasskey() { const r = await sb.auth.registerPasskey(); if (r.error) throw r.error; return r.data; }
+  async function listPasskeys() { const r = await sb.auth.passkey.list(); if (r.error) throw r.error; return r.data || []; }
+  async function removePasskey(passkeyId) { const r = await sb.auth.passkey.delete({ passkeyId }); if (r.error) throw r.error; }
+
   async function signOut() {
     await sync();
     try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
     uid = null; email = null; setStatus('signedout');
   }
 
-  return { init, changed, sync, signIn, createAccount, signOut, get status() { return status; } };
+  return { init, changed, sync, signIn, createAccount, signOut,
+    passkeysSupported, passkeySignIn, addPasskey, listPasskeys, removePasskey, get status() { return status; } };
 })();

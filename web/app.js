@@ -3,7 +3,7 @@
    Storage: this device (localStorage). Cloud sync (Supabase) plugs into save()/load later. */
 {
 const EX=[{k:'p',name:'Push-ups'},{k:'s',name:'Sit-ups'}];
-const APP_VERSION=5; // keep in step with VERSION in sw.js
+const APP_VERSION=6; // keep in step with VERSION in sw.js
 const BASE=100,STEPS=[10,20,30,40,50],CAL='Google Calendar',TITLE='Daily 100: push-ups + sit-ups',LS='daily100-state';
 const FLAME='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 23c-4.3 0-7-2.9-7-6.6 0-3.3 2.2-5.6 3.8-7.4.4 1.6 1.3 2.6 2.4 3 .2-3.6 1.5-6.9 4.3-9.5.3 3.6 2.2 5.6 3.7 7.6 1 1.4 1.8 3 1.8 5.1C21 20.1 16.4 23 12 23z"/></svg>';
 const ICEP='<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/>';
@@ -237,16 +237,49 @@ function ago(d){if(!d)return '';const s=Math.round((Date.now()-d)/1000);return s
 function renderSync(){const box=$('syncBox'),st=syncSt,i=syncInfo;
   if(st==='unconfigured'||st==='off'){box.innerHTML=`<p class="muted" style="margin:0">Sync isn’t switched on yet. Your log is saved on this device.</p>`;return}
   if(st==='unavailable'){box.innerHTML=`<p class="muted" style="margin:0">Sync couldn’t start because the app was opened offline. It starts the next time you open Daily 100 with a connection.</p>`;return}
-  if(st==='signedout'){const mk=newAcct;
-    box.innerHTML=`<p class="muted" style="margin:0 0 12px">${mk?'Create your account once. Your iPhone will offer to save the password, so next time Face ID fills it in.':'Sign in to back up your log and see it on your phone and computer.'}</p><form id="authForm" class="authform"><label class="muted" for="authEmail">Email</label><input type="email" id="authEmail" name="email" autocomplete="username" required placeholder="you@example.com"><label class="muted" for="authPw">Password</label><input type="password" id="authPw" name="password" autocomplete="${mk?'new-password':'current-password'}" required${mk?' minlength="8" placeholder="At least 8 characters"':''}><button class="btn" id="authGo">${mk?'Create account':'Sign in'}</button></form><div class="datarow"><button class="ghost" id="authSwap">${mk?'I already have an account':'Create an account'}</button></div><div class="msg" id="syncMsg"></div>`;
+  if(st==='signedout'){const mk=newAcct,pk=!mk&&D100Sync.passkeysSupported();pkList=null;
+    box.innerHTML=`<p class="muted" style="margin:0 0 12px">${mk?'Create your account once. Your iPhone will offer to save the password, so next time Face ID fills it in.':'Sign in to back up your log and see it on your phone and computer.'}</p>${pk?`<div class="authform"><button class="btn" id="pkGo">Sign in with Face ID</button><p class="muted or">or use your email and password</p></div>`:''}<form id="authForm" class="authform"><label class="muted" for="authEmail">Email</label><input type="email" id="authEmail" name="email" autocomplete="username" required placeholder="you@example.com"><label class="muted" for="authPw">Password</label><input type="password" id="authPw" name="password" autocomplete="${mk?'new-password':'current-password'}" required${mk?' minlength="8" placeholder="At least 8 characters"':''}><button class="btn" id="authGo">${mk?'Create account':'Sign in'}</button></form><div class="datarow"><button class="ghost" id="authSwap">${mk?'I already have an account':'Create an account'}</button></div><div class="msg" id="syncMsg"></div>`;
     $('authSwap').onclick=()=>{const em=$('authEmail').value;newAcct=!newAcct;renderSync();$('authEmail').value=em};
+    if(pk)$('pkGo').onclick=async()=>{if(syncBusy)return;syncBusy=true;$('pkGo').disabled=true;syncMsg('Waiting for Face ID…');
+      try{await D100Sync.passkeySignIn()}catch(err){syncMsg(pkErr(err,'signin'),true);$('pkGo').disabled=false}finally{syncBusy=false}};
     $('authForm').onsubmit=async e=>{e.preventDefault();if(syncBusy)return;const em=$('authEmail').value.trim(),pw=$('authPw').value;syncBusy=true;$('authGo').disabled=true;syncMsg(mk?'Creating your account…':'Signing in…');
       try{await (mk?D100Sync.createAccount(em,pw):D100Sync.signIn(em,pw));newAcct=false}catch(err){syncMsg(authErr(err),true);$('authGo').disabled=false}finally{syncBusy=false}};return}
   const line={syncing:'Syncing…',synced:`Synced ${ago(i.lastOk)}`,offline:'Offline. Changes will sync when you’re back online.',error:'Sync didn’t finish. It will try again.'}[st]||'';
-  box.innerHTML=`<div class="cal"><div><span class="dot${st==='synced'?' on':''}"></span><strong>Signed in</strong><div class="muted">${esc(i.email||'')}</div><div class="muted">${line}</div></div><div class="calrow"><button class="ghost" id="syncNow">Sync now</button><button class="ghost" id="syncOut">Sign out</button></div></div><div class="msg" id="syncMsg"></div>`;
+  box.innerHTML=`<div class="cal"><div><span class="dot${st==='synced'?' on':''}"></span><strong>Signed in</strong><div class="muted">${esc(i.email||'')}</div><div class="muted">${line}</div></div><div class="calrow"><button class="ghost" id="syncNow">Sync now</button><button class="ghost" id="syncOut">Sign out</button></div></div><div class="msg" id="syncMsg"></div>${D100Sync.passkeysSupported()?`<div class="pkrow"><strong>Face ID sign-in</strong><div class="muted" id="pkState"></div><div class="datarow" id="pkBtns"></div><div class="msg" id="pkMsg"></div></div>`:''}`;
   $('syncNow').onclick=()=>D100Sync.sync();
+  if(D100Sync.passkeysSupported())renderPk();
   $('syncOut').onclick=()=>{sheet(`<h3>Sign out?</h3><p>Your log stays on this device, and it stops syncing until you sign in again.</p><div class="col"><button class="btn" id="outYes">Sign out</button><button class="ghost" id="outNo">Cancel</button></div>`);
     $('outNo').onclick=closeSheet;$('outYes').onclick=async()=>{closeSheet();await D100Sync.signOut()}}}
+// Face ID sign-in panel (shown while signed in). pkList: null = not loaded yet, 'err' = couldn't load.
+let pkList=null,pkLoading=false,pkNote='';
+async function loadPk(){if(pkLoading)return;pkLoading=true;
+  try{pkList=await D100Sync.listPasskeys();pkNote=''}catch(err){pkList='err';pkNote=pkErr(err,'list')}finally{pkLoading=false}
+  if(syncSt!=='signedout')renderPk()}
+function pkMsg(t,err){const el=$('pkMsg');if(el){el.textContent=t||'';el.className='msg'+(err?' err':'')}}
+function renderPk(){const st=$('pkState'),bt=$('pkBtns');if(!st)return;
+  if(pkList===null){st.textContent='Checking…';bt.innerHTML='';loadPk();return}
+  if(pkList==='err'){st.textContent=pkNote;bt.innerHTML='<button class="ghost" id="pkRetry">Try again</button>';$('pkRetry').onclick=()=>{pkList=null;renderPk()};return}
+  if(!pkList.length){st.textContent='Sign in with a glance instead of typing your password. Your email and password keep working as a backup.';
+    bt.innerHTML='<button class="btn" id="pkAdd">Set up Face ID sign-in</button>';
+    $('pkAdd').onclick=async()=>{if(syncBusy)return;syncBusy=true;$('pkAdd').disabled=true;pkMsg('Waiting for Face ID…');
+      try{await D100Sync.addPasskey();pkList=null;pkMsg('Face ID sign-in is set up.');toast('<b>Face ID sign-in is on.</b>')}
+      catch(err){pkMsg(pkErr(err,'add'),true);$('pkAdd').disabled=false}finally{syncBusy=false;if(pkList===null)renderPk()}};return}
+  st.textContent=`On. ${pkList.length===1?'1 passkey':pkList.length+' passkeys'} saved to your Apple Passwords.`;
+  bt.innerHTML='<button class="ghost" id="pkOff">Turn off Face ID sign-in</button>';
+  $('pkOff').onclick=()=>{sheet(`<h3>Turn off Face ID sign-in?</h3><p>You’ll sign in with your email and password instead. You can set Face ID up again any time.</p><div class="col"><button class="btn" id="pkOffYes">Turn off</button><button class="ghost" id="pkOffNo">Cancel</button></div>`);
+    $('pkOffNo').onclick=closeSheet;
+    $('pkOffYes').onclick=async()=>{closeSheet();pkMsg('Turning off…');
+      try{for(const p of pkList)await D100Sync.removePasskey(p.id);pkList=null;pkMsg('Face ID sign-in is off. You can also delete the passkey from the Passwords app.')}catch(err){pkMsg(pkErr(err,'remove'),true)}
+      finally{if(pkList===null)renderPk()}}}}
+function pkErr(e,what){const c=(e&&e.code)||'',n=(e&&e.name)||'',m=((e&&e.message)||'').toLowerCase();
+  if(c==='passkey_disabled'||/passkey.*(disabled|not enabled)/.test(m))return 'Face ID sign-in isn’t switched on in Supabase yet (Authentication → Passkeys).';
+  if(n==='NotAllowedError'||/notallowed|cancel|abort|timed out|not allowed/.test(m))return what==='signin'?'Face ID sign-in was cancelled, or there’s no Daily 100 passkey on this device yet. Sign in with your email and password below.':'Face ID was cancelled. Tap the button to try again.';
+  if(c==='webauthn_credential_exists'||n==='InvalidStateError')return 'This device already has a Daily 100 passkey.';
+  if(c==='webauthn_credential_not_found')return 'That passkey isn’t recognized any more. Sign in with your email and password, then set up Face ID sign-in again.';
+  if(c==='too_many_passkeys')return 'This account has the most passkeys allowed. Turn Face ID sign-in off and on again to start fresh.';
+  if(c==='webauthn_challenge_expired')return 'That took too long. Try again.';
+  if(/fetch|network|failed to/.test(m))return 'Couldn’t reach the server. Check your connection and try again.';
+  return 'Face ID sign-in didn’t work: '+((e&&e.message)||'unknown error')}
 function authErr(e){const m=((e&&e.message)||'').toLowerCase();
   if(e&&e.code==='confirm_on')return 'Supabase is set to require email confirmation. In Supabase, turn off “Confirm email” (Authentication → Sign In / Providers → Email), then tap “I already have an account” and sign in.';
   if(/invalid login credentials/.test(m))return 'That email and password don’t match. Check both and try again.';
